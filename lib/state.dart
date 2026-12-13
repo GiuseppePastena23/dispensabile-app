@@ -61,7 +61,7 @@ class AppState extends ChangeNotifier {
       (menu['settings'] as Map<String, dynamic>?) ?? <String, dynamic>{};
 
   int get lowCount => (shopping['counts']?['low'] as num?)?.toInt() ?? 0;
-  int get pantryCount => foods.length;
+  int get pantryCount => foods.whereType<Map<String, dynamic>>().where((food) => (food['stock_g'] as num? ?? 0) > 0).length;
   bool get isToday => day == dayKey(DateTime.now());
 
   String get defaultBase => kIsWeb ? '' : 'http://192.168.1.108:3000';
