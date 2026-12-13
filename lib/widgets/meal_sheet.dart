@@ -46,8 +46,12 @@ class _MealSheetState extends State<_MealSheet> {
         .whereType<Map<String, dynamic>>()
         .where((food) => query.isEmpty || '${food['name']}'.toLowerCase().contains(query))
         .toList();
+    final inPantry = foods.where((food) => (food['stock_g'] as num? ?? 0) > 0).toList();
+    final archived = foods.where((food) => (food['stock_g'] as num? ?? 0) <= 0).toList();
 
-    return Padding(
+    return DefaultTabController(
+      length: 2,
+      child: Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
       child: SizedBox(
         height: MediaQuery.of(context).size.height * 0.82,
@@ -83,26 +87,14 @@ class _MealSheetState extends State<_MealSheet> {
               ),
             ),
             const SizedBox(height: 8),
+            const TabBar(tabs: [Tab(text: 'In dispensa'), Tab(text: 'In archivio')]),
             Expanded(
-              child: foods.isEmpty
-                  ? const Center(child: Text('Nessun alimento trovato.'))
-                  : ListView.separated(
-                      itemCount: foods.length,
-                      separatorBuilder: (_, __) => const SizedBox(height: 4),
-                      itemBuilder: (context, index) {
-                        final food = foods[index];
-                        final active = selected?['id'] == food['id'];
-                        return ListTile(
-                          selected: active,
-                          selectedTileColor: Theme.of(context).colorScheme.secondaryContainer,
-                          title: Text('${food['name']}'),
-                          subtitle: Text(
-                            'In dispensa: ${gramsText((food['stock_g'] as num?) ?? 0)}',
-                          ),
-                          onTap: () => setState(() => selected = food),
-                        );
-                      },
-                    ),
+              child: TabBarView(
+                children: [
+                  _foodList(inPantry),
+                  _foodList(archived),
+                ],
+              ),
             ),
             if (error != null)
               Padding(
@@ -140,6 +132,26 @@ class _MealSheetState extends State<_MealSheet> {
           ],
         ),
       ),
+      ),
+    );
+  }
+
+  Widget _foodList(List<Map<String, dynamic>> items) {
+    if (items.isEmpty) return const Center(child: Text('Nessun alimento trovato.'));
+    return ListView.separated(
+      itemCount: items.length,
+      separatorBuilder: (_, __) => const SizedBox(height: 4),
+      itemBuilder: (context, index) {
+        final food = items[index];
+        final active = selected?['id'] == food['id'];
+        return ListTile(
+          selected: active,
+          selectedTileColor: Theme.of(context).colorScheme.secondaryContainer,
+          title: Text('${food['name']}'),
+          subtitle: Text('In dispensa: ${gramsText((food['stock_g'] as num?) ?? 0)}'),
+          onTap: () => setState(() => selected = food),
+        );
+      },
     );
   }
 
