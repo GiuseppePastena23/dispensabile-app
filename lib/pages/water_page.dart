@@ -14,6 +14,7 @@ class WaterPage extends StatelessWidget {
     final goal = (water['goal_ml'] as num?) ?? 2000;
     final glass = (water['glass_ml'] as num?) ?? 250;
     final bottle = (water['bottle_ml'] as num?) ?? 500;
+    final custom = (water['custom_ml'] as List<dynamic>?)?.whereType<num>().toList() ?? <num>[];
     final logs = (water['logs'] as List<dynamic>?) ?? <dynamic>[];
     final scheme = Theme.of(context).colorScheme;
 
@@ -23,7 +24,7 @@ class WaterPage extends StatelessWidget {
         actions: [
           IconButton(
             tooltip: 'Modifica le quantità',
-            onPressed: () => editSettings(context, state, goal, glass, bottle),
+            onPressed: () => editSettings(context, state, goal, glass, bottle, custom),
             icon: const Icon(Icons.tune),
           ),
         ],
@@ -76,6 +77,21 @@ class WaterPage extends StatelessWidget {
               ),
             ],
           ),
+          if (custom.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final ml in custom)
+                  ActionChip(
+                    avatar: const Icon(Icons.add, size: 18),
+                    label: Text(mlText(ml)),
+                    onPressed: () => state.addWater(ml),
+                  ),
+              ],
+            ),
+          ],
           const SizedBox(height: 12),
           _CustomAmount(onAdd: state.addWater),
           const SizedBox(height: 20),
@@ -117,10 +133,20 @@ class WaterPage extends StatelessWidget {
     return value;
   }
 
-  Future<void> editSettings(BuildContext context, dynamic state, num goal, num glass, num bottle) async {
+  Future<void> editSettings(
+    BuildContext context,
+    dynamic state,
+    num goal,
+    num glass,
+    num bottle,
+    List<num> custom,
+  ) async {
     final goalField = TextEditingController(text: amountText(goal));
     final glassField = TextEditingController(text: amountText(glass));
     final bottleField = TextEditingController(text: amountText(bottle));
+    final customField = TextEditingController(
+      text: custom.map((value) => amountText(value)).join(', '),
+    );
 
     await showDialog<void>(
       context: context,
@@ -134,6 +160,15 @@ class WaterPage extends StatelessWidget {
             TextField(controller: glassField, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Bicchiere (ml)')),
             const SizedBox(height: 8),
             TextField(controller: bottleField, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Bottiglia (ml)')),
+            const SizedBox(height: 8),
+            TextField(
+              controller: customField,
+              decoration: const InputDecoration(
+                labelText: 'Altre quantità (ml)',
+                hintText: '330, 750',
+                helperText: 'Diventano pulsanti in più. Separate da virgola.',
+              ),
+            ),
           ],
         ),
         actions: [
@@ -144,7 +179,12 @@ class WaterPage extends StatelessWidget {
               final glassValue = double.tryParse(glassField.text.replaceAll(',', '.'));
               final bottleValue = double.tryParse(bottleField.text.replaceAll(',', '.'));
               if (goalValue == null || glassValue == null || bottleValue == null) return;
-              state.saveWaterSettings(goalValue, glassValue, bottleValue);
+              final customValues = <num>[];
+              for (final part in customField.text.split(RegExp(r'[,;]'))) {
+                final value = double.tryParse(part.trim().replaceAll(',', '.'));
+                if (value != null && value > 0) customValues.add(value);
+              }
+              state.saveWaterSettings(goalValue, glassValue, bottleValue, customValues);
               Navigator.of(dialogContext).pop();
             },
             child: const Text('Salva'),
@@ -155,6 +195,7 @@ class WaterPage extends StatelessWidget {
     goalField.dispose();
     glassField.dispose();
     bottleField.dispose();
+    customField.dispose();
   }
 }
 

@@ -53,6 +53,8 @@ class AppState extends ChangeNotifier {
   List<dynamic> get breakfastItems => (breakfast['items'] as List<dynamic>?) ?? <dynamic>[];
   bool get breakfastActive => breakfast['active'] == true;
   List<dynamic> get shoppingItems => (shopping['items'] as List<dynamic>?) ?? <dynamic>[];
+  Map<String, dynamic> get menuSettings =>
+      (menu['settings'] as Map<String, dynamic>?) ?? <String, dynamic>{};
 
   int get lowCount => (shopping['counts']?['low'] as num?)?.toInt() ?? 0;
   int get pantryCount => foods.length;
@@ -208,11 +210,12 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> saveWaterSettings(num goal, num glass, num bottle) async {
+  Future<void> saveWaterSettings(num goal, num glass, num bottle, [List<num> custom = const []]) async {
     health['water'] = await api.saveWaterSettings({
       'goalMl': goal,
       'glassMl': glass,
       'bottleMl': bottle,
+      'customMl': custom,
     });
     notifyListeners();
   }
@@ -263,6 +266,11 @@ class AppState extends ChangeNotifier {
         diary = await api.applyMenu(day, meal);
       });
 
+  Future<bool> saveMenuSettings(Map<String, dynamic> payload) => run(() async {
+        await api.saveMenuSettings(payload);
+        menu = await api.menu(day);
+      });
+
   Future<bool> setBreakfastActive(bool active) => run(() async {
         breakfast = await api.setBreakfastActive(active);
       });
@@ -277,6 +285,10 @@ class AppState extends ChangeNotifier {
 
   Future<bool> addShoppingItem(String name) => run(() async {
         shopping = await api.addShoppingItem(name);
+      });
+
+  Future<bool> addShoppingFood(int foodId) => run(() async {
+        shopping = await api.addShoppingFood(foodId);
       });
 
   Future<bool> removeShoppingItem(int id) => run(() async {

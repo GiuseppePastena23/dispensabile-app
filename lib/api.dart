@@ -70,7 +70,11 @@ class Api {
       if (retry && refresh != null && !path.startsWith('/api/auth/')) {
         if (await renew()) return _request(method, path, body: body, query: query, retry: false);
       }
-      throw ApiException('Accesso scaduto: entra di nuovo', status: 401);
+      // Su login e setup la 401 è la password sbagliata, non la sessione scaduta.
+      final messaggio = data is Map && data['error'] != null
+          ? data['error'].toString()
+          : 'Accesso scaduto: entra di nuovo';
+      throw ApiException(messaggio, status: 401);
     }
     if (response.statusCode >= 400) {
       final message = data is Map && data['error'] != null
@@ -198,6 +202,8 @@ class Api {
       postMap('/api/menu/$day/generate', {'meal': meal});
   Future<Map<String, dynamic>> applyMenu(String day, String meal) =>
       postMap('/api/menu/$day/apply', {'meal': meal});
+  Future<Map<String, dynamic>> saveMenuSettings(Map<String, dynamic> payload) =>
+      patchMap('/api/menu-settings', payload);
 
   Future<Map<String, dynamic>> breakfast() => getMap('/api/breakfast');
   Future<Map<String, dynamic>> setBreakfastActive(bool active) =>
@@ -237,6 +243,8 @@ class Api {
   // Spesa.
   Future<Map<String, dynamic>> shopping() => getMap('/api/shopping');
   Future<Map<String, dynamic>> addShoppingItem(String name) => postMap('/api/shopping', {'name': name});
+  Future<Map<String, dynamic>> addShoppingFood(int foodId) =>
+      postMap('/api/shopping/food', {'foodId': foodId});
   Future<Map<String, dynamic>> removeShoppingItem(int id) async {
     final data = await _request('DELETE', '/api/shopping/$id');
     return data is Map<String, dynamic> ? data : <String, dynamic>{};

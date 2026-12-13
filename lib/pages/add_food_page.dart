@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../api.dart';
+import '../format.dart';
 import '../main.dart';
 
 class AddFoodPage extends StatefulWidget {
@@ -27,6 +28,7 @@ class _AddFoodPageState extends State<AddFoodPage> {
   String? error;
   bool busy = false;
   bool advanced = false;
+  final selectedTags = <String>{};
 
   @override
   void dispose() {
@@ -122,6 +124,7 @@ class _AddFoodPageState extends State<AddFoodPage> {
       'carbs': carbs.text.trim(),
       'fat': fat.text.trim(),
       'salt': salt.text.trim(),
+      'tags': selectedTags.toList(),
       'purchase': {
         'grams': purchaseGrams.toString(),
         'expiresOn': expiry == null ? null : expiry!.toIso8601String().substring(0, 10),
@@ -257,6 +260,32 @@ class _AddFoodPageState extends State<AddFoodPage> {
               ),
               const SizedBox(height: 8),
               TextField(controller: salt, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Sale')),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Text('Va bene per', style: theme.textTheme.titleMedium),
+          const SizedBox(height: 4),
+          Text(
+            'Senza scelta va bene per ogni pasto. Il menu li usa per non mettere il latte a cena.',
+            style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12),
+          ),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              for (final tag in mealKeys)
+                FilterChip(
+                  label: Text(mealName(tag)),
+                  selected: selectedTags.contains(tag),
+                  onSelected: (on) => setState(() {
+                    if (on) {
+                      selectedTags.add(tag);
+                    } else {
+                      selectedTags.remove(tag);
+                    }
+                  }),
+                ),
             ],
           ),
           if (info != null)

@@ -42,7 +42,7 @@ class _ShoppingPageState extends State<ShoppingPage> {
               const SizedBox(width: 8),
               IconButton.filled(
                 tooltip: 'Aggiungi alla lista',
-                onPressed: () => add(state),
+                onPressed: () => openPicker(state),
                 icon: const Icon(Icons.add),
               ),
             ],
@@ -109,8 +109,112 @@ class _ShoppingPageState extends State<ShoppingPage> {
 
   Future<void> add(dynamic state) async {
     final value = name.text.trim();
-    if (value.isEmpty) return;
+    if (value.isEmpty) {
+      await addManual(state);
+      return;
+    }
     final ok = await state.addShoppingItem(value);
+    if (ok) name.clear();
+  }
+
+  // Il più apre la scelta: dispensa, archivio o nome scritto a mano.
+  Future<void> openPicker(dynamic state) async {
+    final foods = state.foods.whereType<Map<String, dynamic>>().toList();
+    final search = TextEditingController();
+
+    final chosen = await showModalBottomSheet<Object>(
+      context: context,
+      showDragHandle: true,
+      useSafeArea: true,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (sheetContext, setSheetState) {
+          final query = search.text.trim().toLowerCase();
+          final found = foods
+              .where((food) => query.isEmpty || '${food['name']}'.toLowerCase().contains(query))
+              .toList();
+
+          return SizedBox(
+            height: 480,
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: TextField(
+                    controller: search,
+                    decoration: const InputDecoration(
+                      hintText: 'Cerca in dispensa o in archivio',
+                      prefixIcon: Icon(Icons.search),
+                    ),
+                    onChanged: (_) => setSheetState(() {}),
+                  ),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.edit_outlined),
+                  title: const Text('Scrivi a mano'),
+                  onTap: () => Navigator.of(sheetContext).pop('manual'),
+                ),
+                const Divider(height: 1),
+                Expanded(
+                  child: found.isEmpty
+                      ? const Center(child: Text('Nessun alimento. Scrivi a mano.'))
+                      : ListView.builder(
+                          itemCount: found.length,
+                          itemBuilder: (context, index) {
+                            final food = found[index];
+                            final stock = (food['stock_g'] as num?) ?? 0;
+                            return ListTile(
+                              title: Text('${food['name']}'),
+                              subtitle: Text(stock > 0 ? 'In dispensa: ${gramsText(stock)}' : 'In archivio'),
+                              trailing: stock > 0
+                                  ? Icon(Icons.kitchen_outlined, size: 18, color: Theme.of(context).colorScheme.primary)
+                                  : const Icon(Icons.inventory_2_outlined, size: 18),
+                              onTap: () => Navigator.of(sheetContext).pop(food),
+                            );
+                          },
+                        ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+    search.dispose();
+
+    if (chosen is Map<String, dynamic>) {
+      await state.addShoppingFood(chosen['id'] as int);
+    } else if (chosen == 'manual') {
+      await addManual(state);
+    }
+  }
+
+  Future<void> addManual(dynamic state) async {
+    final controller = TextEditingController(text: name.text.trim());
+    final value = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Nuova voce'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: const InputDecoration(labelText: 'Cosa devi comprare'),
+          onSubmitted: (text) => Navigator.of(dialogContext).pop(text),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: const Text('Annulla')),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(controller.text),
+            child: const Text('Aggiungi'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+
+    final text = value?.trim() ?? '';
+    if (text.isEmpty) return;
+    final ok = await state.addShoppingItem(text);
     if (ok) name.clear();
   }
 

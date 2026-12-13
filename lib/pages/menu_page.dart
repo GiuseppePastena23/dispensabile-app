@@ -22,6 +22,8 @@ class MenuPage extends StatelessWidget {
             style: TextStyle(color: scheme.onSurfaceVariant),
           ),
           const SizedBox(height: 12),
+          const _SettingsCard(),
+          const SizedBox(height: 12),
           if (meals.isEmpty)
             const Card(
               child: Padding(
@@ -41,6 +43,135 @@ class MenuPage extends StatelessWidget {
   }
 }
 
+class _SettingsCard extends StatefulWidget {
+  const _SettingsCard();
+
+  @override
+  State<_SettingsCard> createState() => _SettingsCardState();
+}
+
+class _SettingsCardState extends State<_SettingsCard> {
+  final min = TextEditingController();
+  final max = TextEditingController();
+  bool filled = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!filled) {
+      final settings = AppScope.of(context).menuSettings;
+      min.text = amountText((settings['proteinMin'] as num?) ?? 30);
+      max.text = amountText((settings['proteinMax'] as num?) ?? 40);
+      filled = true;
+    }
+  }
+
+  @override
+  void dispose() {
+    min.dispose();
+    max.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final settings = state.menuSettings;
+    final meals = (settings['meals'] as List<dynamic>?)?.map((meal) => '$meal').toList() ?? mealKeys;
+    final scheme = Theme.of(context).colorScheme;
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Come genero il menu', style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 4),
+            Text(
+              'Scegli i pasti della giornata. Il resto si divide sulle calorie che restano.',
+              style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12),
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                for (final tag in mealKeys)
+                  FilterChip(
+                    label: Text(mealName(tag)),
+                    selected: meals.contains(tag),
+                    onSelected: (on) {
+                      final next = [...meals];
+                      if (on) {
+                        if (!next.contains(tag)) next.add(tag);
+                      } else {
+                        next.remove(tag);
+                      }
+                      if (next.isEmpty) return;
+                      state.saveMenuSettings({'meals': next});
+                    },
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Prima la dispensa'),
+              subtitle: const Text('L\'archivio entra solo se in dispensa non c\'è niente'),
+              value: settings['preferStock'] != false,
+              onChanged: (value) => state.saveMenuSettings({'preferStock': value}),
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Conta la colazione automatica'),
+              subtitle: const Text('Le sue calorie si tolgono dal resto della giornata'),
+              value: settings['useBreakfast'] != false,
+              onChanged: (value) => state.saveMenuSettings({'useBreakfast': value}),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: min,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: const InputDecoration(labelText: 'Proteine min (g)'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: TextField(
+                    controller: max,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: const InputDecoration(labelText: 'Proteine max (g)'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                IconButton.filledTonal(
+                  tooltip: 'Salva le proteine',
+                  onPressed: () {
+                    final low = double.tryParse(min.text.replaceAll(',', '.'));
+                    final high = double.tryParse(max.text.replaceAll(',', '.'));
+                    if (low == null || high == null) return;
+                    state.saveMenuSettings({'proteinMin': low, 'proteinMax': high});
+                  },
+                  icon: const Icon(Icons.check),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Pranzo e cena stanno dentro questa forbice. La colazione e lo spuntino seguono la loro parte.',
+              style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _MealCard extends StatelessWidget {
   const _MealCard({required this.meal});
 
@@ -50,9 +181,12 @@ class _MealCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final key = '${meal['meal']}';
+    final enabled = meal['enabled'] != false;
     final plan = meal['plan'] as Map<String, dynamic>?;
     final items = (plan?['items'] as List<dynamic>?)?.whereType<Map<String, dynamic>>().toList() ?? [];
     final target = (meal['target_kcal'] as num?) ?? 0;
+    final targetProtein = (meal['target_protein'] as num?) ?? 0;
+    final targetFat = (meal['target_fat'] as num?) ?? 0;
     final inDiary = state.entries
         .whereType<Map<String, dynamic>>()
         .where((entry) => entry['meal'] == key)
@@ -71,59 +205,81 @@ class _MealCard extends StatelessWidget {
                 Expanded(
                   child: Text(mealName(key), style: Theme.of(context).textTheme.titleMedium),
                 ),
-                if (target > 0)
-                  Text('~${amountText(target)} kcal', style: TextStyle(color: scheme.onSurfaceVariant)),
+                if (!enabled)
+                  Text('Spento', style: TextStyle(color: scheme.onSurfaceVariant))
+                else if (target > 0)
+                  Text(
+                    '~${amountText(target)} kcal · ${amountText(targetProtein)} g proteine',
+                    style: TextStyle(color: scheme.onSurfaceVariant),
+                  ),
               ],
             ),
-            const SizedBox(height: 8),
-            if (items.isEmpty)
-              Text('Nessuna proposta.', style: TextStyle(color: scheme.onSurfaceVariant))
-            else
-              for (final item in items)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 3),
-                  child: Row(
-                    children: [
-                      Expanded(child: Text('${item['name']}')),
-                      Text(
-                        '${gramsText((item['grams'] as num?) ?? 0)} · ${amountText((item['kcal'] as num?) ?? 0)} kcal',
-                        style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
-                      ),
-                    ],
-                  ),
-                ),
-            if (items.isNotEmpty) ...[
-              const SizedBox(height: 4),
-              Text(
-                'Totale ${amountText((plan?['kcal'] as num?) ?? 0)} kcal',
-                style: TextStyle(fontSize: 12, color: scheme.primary),
-              ),
-            ],
-            if (inDiary.isNotEmpty)
+            if (!enabled)
               Padding(
                 padding: const EdgeInsets.only(top: 6),
                 child: Text(
-                  'Già nel diario: ${inDiary.map((entry) => entry['name']).join(', ')}',
-                  style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+                  'Questo pasto è spento nelle impostazioni qui sopra.',
+                  style: TextStyle(color: scheme.onSurfaceVariant),
                 ),
-              ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 4,
-              children: [
-                FilledButton.tonalIcon(
-                  onPressed: state.busy ? null : () => state.generateMenu(key),
-                  icon: const Icon(Icons.auto_awesome, size: 18),
-                  label: Text(items.isEmpty ? 'Genera' : 'Rigenera'),
+              )
+            else ...[
+              const SizedBox(height: 8),
+              if (items.isEmpty)
+                Text('Nessuna proposta.', style: TextStyle(color: scheme.onSurfaceVariant))
+              else
+                for (final item in items)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 3),
+                    child: Row(
+                      children: [
+                        Expanded(child: Text('${item['name']}')),
+                        Text(
+                          '${gramsText((item['grams'] as num?) ?? 0)} · ${amountText((item['kcal'] as num?) ?? 0)} kcal',
+                          style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+                        ),
+                      ],
+                    ),
+                  ),
+              if (items.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Text(
+                  'Totale ${amountText((plan?['kcal'] as num?) ?? 0)} kcal · '
+                  '${amountText((plan?['protein'] as num?) ?? 0)} g proteine · '
+                  '${amountText((plan?['fat'] as num?) ?? 0)} g grassi',
+                  style: TextStyle(fontSize: 12, color: scheme.primary),
                 ),
-                TextButton.icon(
-                  onPressed: items.isEmpty || state.busy ? null : () => state.applyMenu(key),
-                  icon: const Icon(Icons.playlist_add_check, size: 18),
-                  label: const Text('Aggiungi al diario'),
-                ),
+                if (targetFat > 0)
+                  Text(
+                    'Obiettivo: ${amountText(target)} kcal · ${amountText(targetProtein)} g proteine · ${amountText(targetFat)} g grassi',
+                    style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+                  ),
               ],
-            ),
+              if (inDiary.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(
+                    'Già nel diario: ${inDiary.map((entry) => entry['name']).join(', ')}',
+                    style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+                  ),
+                ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                children: [
+                  FilledButton.tonalIcon(
+                    onPressed: state.busy ? null : () => state.generateMenu(key),
+                    icon: const Icon(Icons.auto_awesome, size: 18),
+                    label: Text(items.isEmpty ? 'Genera' : 'Rigenera'),
+                  ),
+                  TextButton.icon(
+                    onPressed: items.isEmpty || state.busy ? null : () => state.applyMenu(key),
+                    icon: const Icon(Icons.playlist_add_check, size: 18),
+                    label: const Text('Aggiungi al diario'),
+                  ),
+                ],
+              ),
+            ],
           ],
         ),
       ),
