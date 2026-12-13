@@ -237,8 +237,8 @@ class Api {
   Future<Map<String, dynamic>> breakfast() => getMap('/api/breakfast');
   Future<Map<String, dynamic>> setBreakfastActive(bool active) =>
       patchMap('/api/breakfast', {'active': active});
-  Future<Map<String, dynamic>> addBreakfastItem(int foodId, num grams) =>
-      postMap('/api/breakfast/items', {'foodId': foodId, 'grams': grams});
+  Future<Map<String, dynamic>> addBreakfastItem({int? foodId, int? recipeId, required num grams}) =>
+      postMap('/api/breakfast/items', {'foodId': ?foodId, 'recipeId': ?recipeId, 'grams': grams});
   Future<Map<String, dynamic>> removeBreakfastItem(int id) async {
     await delete('/api/breakfast/items/$id');
     return breakfast();

@@ -374,8 +374,8 @@ class AppState extends ChangeNotifier {
         breakfast = await api.setBreakfastActive(active);
       });
 
-  Future<bool> addBreakfastItem(int foodId, num grams) => run(() async {
-        breakfast = await api.addBreakfastItem(foodId, grams);
+  Future<bool> addBreakfastItem({int? foodId, int? recipeId, required num grams}) => run(() async {
+        breakfast = await api.addBreakfastItem(foodId: foodId, recipeId: recipeId, grams: grams);
       });
 
   Future<bool> removeBreakfastItem(int id) => run(() async {

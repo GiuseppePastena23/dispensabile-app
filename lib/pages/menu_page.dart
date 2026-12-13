@@ -341,61 +341,86 @@ class _BreakfastCard extends StatelessWidget {
   Future<void> _addItem(BuildContext context) async {
     final state = AppScope.of(context);
     final foods = state.foods.whereType<Map<String, dynamic>>().toList();
-    if (foods.isEmpty) return;
+    final recipes = state.recipes.whereType<Map<String, dynamic>>().toList();
+    if (foods.isEmpty && recipes.isEmpty) return;
 
     final search = TextEditingController();
     final chosen = await showModalBottomSheet<Map<String, dynamic>>(
       context: context,
       showDragHandle: true,
       useSafeArea: true,
-      builder: (sheetContext) => StatefulBuilder(
-        builder: (sheetContext, setSheetState) {
-          final query = search.text.trim().toLowerCase();
-          final found = foods
-              .where((food) => query.isEmpty || '${food['name']}'.toLowerCase().contains(query))
-              .toList();
+      builder: (sheetContext) => DefaultTabController(
+        length: 2,
+        child: StatefulBuilder(
+          builder: (sheetContext, setSheetState) {
+            final query = search.text.trim().toLowerCase();
+            final foundFoods = foods
+                .where((food) => query.isEmpty || '${food['name']}'.toLowerCase().contains(query))
+                .toList();
+            final foundRecipes = recipes
+                .where((r) => query.isEmpty || '${r['name']}'.toLowerCase().contains(query))
+                .toList();
 
-          return SizedBox(
-            height: 460,
-            child: Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: TextField(
-                    controller: search,
-                    decoration: const InputDecoration(
-                      hintText: 'Cerca un alimento',
-                      prefixIcon: Icon(Icons.search),
+            return SizedBox(
+              height: 460,
+              child: Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: TextField(
+                      controller: search,
+                      decoration: const InputDecoration(
+                        hintText: 'Cerca',
+                        prefixIcon: Icon(Icons.search),
+                      ),
+                      onChanged: (_) => setSheetState(() {}),
                     ),
-                    onChanged: (_) => setSheetState(() {}),
                   ),
-                ),
-                Expanded(
-                  child: ListView.builder(
-                    itemCount: found.length,
-                    itemBuilder: (context, index) {
-                      final food = found[index];
-                      return ListTile(
-                        title: Text('${food['name']}'),
-                        onTap: () => Navigator.of(sheetContext).pop(food),
-                      );
-                    },
+                  const TabBar(tabs: [Tab(text: 'Alimenti'), Tab(text: 'Ricette')]),
+                  Expanded(
+                    child: TabBarView(
+                      children: [
+                        ListView.builder(
+                          itemCount: foundFoods.length,
+                          itemBuilder: (context, index) {
+                            final food = foundFoods[index];
+                            return ListTile(
+                              title: Text('${food['name']}'),
+                              onTap: () => Navigator.of(sheetContext).pop({'isRecipe': false, 'data': food}),
+                            );
+                          },
+                        ),
+                        ListView.builder(
+                          itemCount: foundRecipes.length,
+                          itemBuilder: (context, index) {
+                            final recipe = foundRecipes[index];
+                            return ListTile(
+                              title: Text('${recipe['name']}'),
+                              onTap: () => Navigator.of(sheetContext).pop({'isRecipe': true, 'data': recipe}),
+                            );
+                          },
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-              ],
-            ),
-          );
-        },
+                ],
+              ),
+            );
+          },
+        ),
       ),
     );
     search.dispose();
     if (chosen == null || !context.mounted) return;
 
+    final item = chosen['data'] as Map<String, dynamic>;
+    final isRecipe = chosen['isRecipe'] as bool;
+
     final grams = TextEditingController(text: '100');
     final amount = await showDialog<double>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: Text('${chosen['name']}'),
+        title: Text('${item['name']}'),
         content: TextField(
           controller: grams,
           autofocus: true,
@@ -415,6 +440,10 @@ class _BreakfastCard extends StatelessWidget {
     );
     grams.dispose();
     if (amount == null || amount <= 0) return;
-    await state.addBreakfastItem(chosen['id'] as int, amount);
+    await state.addBreakfastItem(
+      foodId: isRecipe ? null : item['id'] as int,
+      recipeId: isRecipe ? item['id'] as int : null,
+      grams: amount,
+    );
   }
 }
