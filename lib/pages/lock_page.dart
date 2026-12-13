@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:local_auth/local_auth.dart';
 
 import '../api.dart';
 import '../main.dart';
@@ -18,6 +19,7 @@ class _LockPageState extends State<LockPage> {
   final password = TextEditingController();
   String? error;
   bool busy = false;
+  final _auth = LocalAuthentication();
 
   @override
   void dispose() {
@@ -41,6 +43,36 @@ class _LockPageState extends State<LockPage> {
       await state.login(name.text.trim(), password.text);
     } on ApiException catch (exception) {
       setState(() => error = exception.message);
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> biometricLogin() async {
+    final state = AppScope.of(context);
+    if (state.api.refresh == null) {
+      setState(() => error = 'Nessuna sessione salvata. Inserisci la password.');
+      return;
+    }
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      final ok = await _auth.authenticate(
+        localizedReason: 'Entra con impronta',
+        options: const AuthenticationOptions(biometricOnly: true, stickyAuth: true),
+      );
+      if (!ok) {
+        if (mounted) setState(() => busy = false);
+        return;
+      }
+      final renewed = await state.renewSession();
+      if (!renewed) {
+        if (mounted) setState(() => error = 'Sessione scaduta. Inserisci la password.');
+      }
+    } catch (_) {
+      if (mounted) setState(() => error = 'Biometria non disponibile.');
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -106,6 +138,14 @@ class _LockPageState extends State<LockPage> {
                       ),
                     ],
                     const SizedBox(height: 20),
+                    if (!kIsWeb && AppScope.of(context).api.refresh != null) ...[
+                      OutlinedButton.icon(
+                        onPressed: busy ? null : biometricLogin,
+                        icon: const Icon(Icons.fingerprint),
+                        label: const Text('Entra con impronta'),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
                     FilledButton(
                       onPressed: busy ? null : submit,
                       child: busy

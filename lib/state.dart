@@ -230,6 +230,24 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  Future<bool> renewSession() async {
+    try {
+      final ok = await api.renew();
+      if (!ok) return false;
+      final me = await api.me();
+      final user = me['user'] as Map<String, dynamic>?;
+      username = user?['username']?.toString();
+      role = user?['role']?.toString();
+      locked = false;
+      error = null;
+      notifyListeners();
+      await refresh();
+      return true;
+    } on ApiException {
+      return false;
+    }
+  }
+
   Future<void> login(String name, String password) async {
     final data = await api.login(name, password);
     final user = data['user'] as Map<String, dynamic>?;
