@@ -15,14 +15,18 @@ class ApiException implements Exception {
   String toString() => message;
 }
 
-const cookieName = 'spesa-blocco';
-
 class Api {
   Api(this.baseUrl);
 
   String baseUrl;
-  String? token;
+
+  // Accesso breve (15 minuti) e refresh lungo (30 giorni).
+  String? access;
+  String? refresh;
+  void Function()? onTokens;
+
   final http.Client _client = makeClient();
+  bool _renewing = false;
 
   Uri _uri(String path, {Map<String, String>? query}) {
     final base = baseUrl.trim().replaceAll(RegExp(r'/+$'), '');
@@ -30,9 +34,15 @@ class Api {
     return query == null ? uri : uri.replace(queryParameters: {...uri.queryParameters, ...query});
   }
 
-  Future<dynamic> _request(String method, String path, {Object? body, Map<String, String>? query}) async {
+  Future<dynamic> _request(
+    String method,
+    String path, {
+    Object? body,
+    Map<String, String>? query,
+    bool retry = true,
+  }) async {
     final request = http.Request(method, _uri(path, query: query));
-    if (token != null) request.headers['Cookie'] = '$cookieName=$token';
+    if (access != null) request.headers['Authorization'] = 'Bearer $access';
     if (body != null) {
       request.headers['Content-Type'] = 'application/json';
       request.body = jsonEncode(body);
@@ -47,17 +57,6 @@ class Api {
       throw ApiException('Server non raggiungibile. Controlla l\'indirizzo nelle impostazioni.');
     }
 
-    final setCookie = response.headers['set-cookie'];
-    if (setCookie != null) {
-      for (final part in setCookie.split(',')) {
-        final first = part.split(';').first.trim();
-        final eq = first.indexOf('=');
-        if (eq > 0 && first.substring(0, eq) == cookieName) {
-          token = first.substring(eq + 1);
-        }
-      }
-    }
-
     final text = response.body;
     dynamic data;
     try {
@@ -67,7 +66,11 @@ class Api {
     }
 
     if (response.statusCode == 401) {
-      throw ApiException('App bloccata: inserisci il PIN', status: 401);
+      // L'access token dura 15 minuti: provo a rinnovarlo e ripeto la richiesta.
+      if (retry && refresh != null && !path.startsWith('/api/auth/')) {
+        if (await renew()) return _request(method, path, body: body, query: query, retry: false);
+      }
+      throw ApiException('Accesso scaduto: entra di nuovo', status: 401);
     }
     if (response.statusCode >= 400) {
       final message = data is Map && data['error'] != null
@@ -102,11 +105,78 @@ class Api {
     await _request('DELETE', path);
   }
 
-  // Blocco e sessione.
-  Future<Map<String, dynamic>> lockState() => getMap('/api/lock');
-  Future<Map<String, dynamic>> login(String pin) => postMap('/api/lock/login', {'pin': pin});
-  Future<Map<String, dynamic>> setupPin(String pin) => postMap('/api/lock/setup', {'pin': pin});
-  Future<Map<String, dynamic>> logout() => postMap('/api/lock/logout', null);
+  // Accesso: utente, password e gettoni.
+  void _saveTokens(dynamic data) {
+    if (data is Map) {
+      access = data['access']?.toString();
+      refresh = data['refresh']?.toString();
+      onTokens?.call();
+    }
+  }
+
+  Future<Map<String, dynamic>> authState() => getMap('/api/auth/state');
+
+  Future<Map<String, dynamic>> login(String username, String password) async {
+    final data = await postMap('/api/auth/login', {'username': username, 'password': password});
+    _saveTokens(data);
+    return data;
+  }
+
+  Future<Map<String, dynamic>> setupAdmin(String username, String password) async {
+    final data = await postMap('/api/auth/setup', {'username': username, 'password': password});
+    _saveTokens(data);
+    return data;
+  }
+
+  Future<bool> renew() async {
+    if (_renewing || refresh == null) return false;
+    _renewing = true;
+    try {
+      final data = await _request('POST', '/api/auth/refresh', body: {'refresh': refresh}, retry: false);
+      _saveTokens(data);
+      return true;
+    } on ApiException {
+      return false;
+    } finally {
+      _renewing = false;
+    }
+  }
+
+  Future<Map<String, dynamic>> me() => getMap('/api/auth/me');
+
+  Future<void> logout() async {
+    try {
+      await postMap('/api/auth/logout', {'refresh': refresh});
+    } on ApiException {
+      // Anche se il server non risponde, l'app si chiude.
+    }
+    access = null;
+    refresh = null;
+    onTokens?.call();
+  }
+
+  // Amministrazione: utenti e sessioni. Solo dal sito in casa.
+  Future<List<dynamic>> adminUsers() async {
+    final data = await getMap('/api/admin/users');
+    return (data['users'] as List<dynamic>?) ?? <dynamic>[];
+  }
+
+  Future<Map<String, dynamic>> createUser(String username, String password) =>
+      postMap('/api/admin/users', {'username': username, 'password': password});
+
+  Future<List<dynamic>> updateUser(int id, Map<String, dynamic> payload) async {
+    final data = await patchMap('/api/admin/users/$id', payload);
+    return (data['users'] as List<dynamic>?) ?? <dynamic>[];
+  }
+
+  Future<void> deleteUser(int id) => delete('/api/admin/users/$id');
+
+  Future<List<dynamic>> adminSessions() async {
+    final data = await getMap('/api/admin/sessions');
+    return (data['sessions'] as List<dynamic>?) ?? <dynamic>[];
+  }
+
+  Future<void> revokeSession(String token) => delete('/api/admin/sessions/$token');
 
   // Dispensa.
   Future<List<dynamic>> foods() => getList('/api/foods');

@@ -1,7 +1,9 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../api.dart';
 import '../main.dart';
+import 'admin_page.dart';
 import 'settings_page.dart';
 
 class LockPage extends StatefulWidget {
@@ -12,27 +14,22 @@ class LockPage extends StatefulWidget {
 }
 
 class _LockPageState extends State<LockPage> {
-  final pin = TextEditingController();
-  final confirm = TextEditingController();
+  final name = TextEditingController();
+  final password = TextEditingController();
   String? error;
   bool busy = false;
 
   @override
   void dispose() {
-    pin.dispose();
-    confirm.dispose();
+    name.dispose();
+    password.dispose();
     super.dispose();
   }
 
   Future<void> submit() async {
     final state = AppScope.of(context);
-    final value = pin.text.trim();
-    if (value.length < 4) {
-      setState(() => error = 'Il PIN ha almeno 4 caratteri.');
-      return;
-    }
-    if (!state.pinSet && value != confirm.text.trim()) {
-      setState(() => error = 'I due PIN non sono uguali.');
+    if (name.text.trim().isEmpty || password.text.isEmpty) {
+      setState(() => error = 'Scrivi nome utente e password.');
       return;
     }
 
@@ -41,11 +38,7 @@ class _LockPageState extends State<LockPage> {
       error = null;
     });
     try {
-      if (state.pinSet) {
-        await state.unlock(value);
-      } else {
-        await state.setupPin(value);
-      }
+      await state.login(name.text.trim(), password.text);
     } on ApiException catch (exception) {
       setState(() => error = exception.message);
     } finally {
@@ -53,11 +46,15 @@ class _LockPageState extends State<LockPage> {
     }
   }
 
+  void openAdmin() {
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AdminPage()));
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final scheme = Theme.of(context).colorScheme;
-    final setup = !state.pinSet;
+    final senzaAccount = !state.setupDone;
 
     return Scaffold(
       body: SafeArea(
@@ -73,58 +70,60 @@ class _LockPageState extends State<LockPage> {
                   Icon(Icons.lock_outline, size: 56, color: scheme.primary),
                   const SizedBox(height: 16),
                   Text(
-                    setup ? 'Scegli un PIN' : 'Inserisci il PIN',
+                    senzaAccount ? 'Nessun account' : 'Entra',
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.headlineSmall,
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    setup
-                        ? 'Protegge dispensa e diario. Ti servirà a ogni nuovo accesso.'
+                    senzaAccount
+                        ? 'Crea l\u2019amministratore dal sito, in rete locale. Poi l\u2019amministratore crea il tuo utente.'
                         : 'Dispensa e diario sono protetti.',
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.bodyMedium,
                   ),
                   const SizedBox(height: 24),
-                  TextField(
-                    controller: pin,
-                    obscureText: true,
-                    keyboardType: TextInputType.number,
-                    autofocus: true,
-                    textAlign: TextAlign.center,
-                    decoration: const InputDecoration(labelText: 'PIN'),
-                    onSubmitted: (_) => submit(),
-                  ),
-                  if (setup) ...[
+                  if (!senzaAccount) ...[
+                    TextField(
+                      controller: name,
+                      autofocus: true,
+                      textInputAction: TextInputAction.next,
+                      decoration: const InputDecoration(labelText: 'Nome utente'),
+                    ),
                     const SizedBox(height: 12),
                     TextField(
-                      controller: confirm,
+                      controller: password,
                       obscureText: true,
-                      keyboardType: TextInputType.number,
-                      textAlign: TextAlign.center,
-                      decoration: const InputDecoration(labelText: 'Ripeti il PIN'),
+                      decoration: const InputDecoration(labelText: 'Password'),
+                      onSubmitted: (_) => submit(),
+                    ),
+                    if (error != null) ...[
+                      const SizedBox(height: 12),
+                      Text(
+                        error!,
+                        style: TextStyle(color: scheme.error),
+                        textAlign: TextAlign.center,
+                      ),
+                    ],
+                    const SizedBox(height: 20),
+                    FilledButton(
+                      onPressed: busy ? null : submit,
+                      child: busy
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Text('Entra'),
                     ),
                   ],
-                  if (error != null) ...[
-                    const SizedBox(height: 12),
-                    Text(
-                      error!,
-                      style: TextStyle(color: scheme.error),
-                      textAlign: TextAlign.center,
-                    ),
-                  ],
-                  const SizedBox(height: 20),
-                  FilledButton(
-                    onPressed: busy ? null : submit,
-                    child: busy
-                        ? const SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : Text(setup ? 'Crea il PIN' : 'Entra'),
-                  ),
                   const SizedBox(height: 8),
+                  if (kIsWeb)
+                    TextButton.icon(
+                      onPressed: openAdmin,
+                      icon: const Icon(Icons.admin_panel_settings_outlined),
+                      label: const Text('Amministrazione'),
+                    ),
                   TextButton.icon(
                     onPressed: () => Navigator.of(context).push(
                       MaterialPageRoute(builder: (_) => const SettingsPage()),

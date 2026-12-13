@@ -15,7 +15,9 @@ class AppState extends ChangeNotifier {
   bool ready = false;
   bool busy = false;
   bool locked = true;
-  bool pinSet = false;
+  bool setupDone = false;
+  String? username;
+  String? role;
   String? error;
 
   String day = dayKey(DateTime.now());
@@ -69,7 +71,15 @@ class AppState extends ChangeNotifier {
         ? ThemeMode.system
         : ThemeMode.values[savedMode];
     api = Api(baseUrl);
-    await checkLock();
+    api.access = prefs.getString('access');
+    api.refresh = prefs.getString('refresh');
+    api.onTokens = _saveTokens;
+    await checkAuth();
+  }
+
+  Future<void> _saveTokens() async {
+    await prefs.setString('access', api.access ?? '');
+    await prefs.setString('refresh', api.refresh ?? '');
   }
 
   void handle(ApiException exception) {
@@ -77,14 +87,25 @@ class AppState extends ChangeNotifier {
     error = exception.message;
   }
 
-  Future<void> checkLock() async {
+  Future<void> checkAuth() async {
     ready = false;
     error = null;
     notifyListeners();
     try {
-      final state = await api.lockState();
-      pinSet = state['set'] == true;
-      locked = state['unlocked'] != true;
+      final state = await api.authState();
+      setupDone = state['setup'] == true;
+      locked = true;
+      if (api.access != null) {
+        try {
+          final me = await api.me();
+          final user = me['user'] as Map<String, dynamic>?;
+          username = user?['username']?.toString();
+          role = user?['role']?.toString();
+          locked = false;
+        } on ApiException {
+          locked = true;
+        }
+      }
       ready = true;
       notifyListeners();
       if (!locked) await refresh();
@@ -137,17 +158,23 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  Future<void> unlock(String pin) async {
-    await api.login(pin);
+  Future<void> login(String name, String password) async {
+    final data = await api.login(name, password);
+    final user = data['user'] as Map<String, dynamic>?;
+    username = user?['username']?.toString();
+    role = user?['role']?.toString();
     locked = false;
     error = null;
     notifyListeners();
     await refresh();
   }
 
-  Future<void> setupPin(String pin) async {
-    await api.setupPin(pin);
-    pinSet = true;
+  Future<void> setupAdmin(String name, String password) async {
+    final data = await api.setupAdmin(name, password);
+    final user = data['user'] as Map<String, dynamic>?;
+    username = user?['username']?.toString();
+    role = user?['role']?.toString();
+    setupDone = true;
     locked = false;
     error = null;
     notifyListeners();
@@ -155,12 +182,7 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> lockNow() async {
-    try {
-      await api.logout();
-    } on ApiException {
-      // Anche se il server non risponde, l'app si chiude.
-    }
-    api.token = null;
+    await api.logout();
     locked = true;
     notifyListeners();
   }
@@ -269,8 +291,11 @@ class AppState extends ChangeNotifier {
     baseUrl = value.trim();
     await prefs.setString('baseUrl', baseUrl);
     api = Api(baseUrl);
+    api.access = prefs.getString('access');
+    api.refresh = prefs.getString('refresh');
+    api.onTokens = _saveTokens;
     notifyListeners();
-    await checkLock();
+    await checkAuth();
   }
 
   Future<void> setAccent(int index) async {

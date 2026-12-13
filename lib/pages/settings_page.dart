@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../api.dart';
 import '../format.dart';
 import '../main.dart';
 import '../theme.dart';
@@ -61,83 +60,6 @@ class _SettingsPageState extends State<SettingsPage> {
     final ok = await state.setTarget(read(kcal), read(protein), read(carbs), read(fat));
     if (ok && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Obiettivo salvato.')));
-    }
-  }
-
-  /// Primo PIN: senza questo, una dispensa nuova resta sempre aperta.
-  Future<void> _createPin() async {
-    final state = AppScope.of(context);
-    final pin = TextEditingController();
-    final confirm = TextEditingController();
-    String? error;
-
-    final done = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (dialogContext, setDialogState) => AlertDialog(
-          title: const Text('Imposta un PIN'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: pin,
-                obscureText: true,
-                keyboardType: TextInputType.number,
-                autofocus: true,
-                decoration: const InputDecoration(labelText: 'PIN'),
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                controller: confirm,
-                obscureText: true,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: 'Ripeti il PIN'),
-              ),
-              if (error != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 12),
-                  child: Text(
-                    error!,
-                    style: TextStyle(color: Theme.of(dialogContext).colorScheme.error),
-                  ),
-                ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('Annulla'),
-            ),
-            FilledButton(
-              onPressed: () async {
-                final value = pin.text.trim();
-                if (value.length < 4) {
-                  setDialogState(() => error = 'Il PIN ha almeno 4 caratteri.');
-                  return;
-                }
-                if (value != confirm.text.trim()) {
-                  setDialogState(() => error = 'I due PIN non sono uguali.');
-                  return;
-                }
-                try {
-                  await state.setupPin(value);
-                  if (dialogContext.mounted) Navigator.of(dialogContext).pop(true);
-                } on ApiException catch (exception) {
-                  setDialogState(() => error = exception.message);
-                }
-              },
-              child: const Text('Crea il PIN'),
-            ),
-          ],
-        ),
-      ),
-    );
-
-    pin.dispose();
-    confirm.dispose();
-    if (done == true && mounted) {
-      setState(() {});
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('PIN impostato.')));
     }
   }
 
@@ -297,21 +219,19 @@ class _SettingsPageState extends State<SettingsPage> {
           const SizedBox(height: 16),
           Text('Sicurezza', style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 8),
-          if (state.pinSet)
-            OutlinedButton.icon(
-              onPressed: () async {
-                await state.lockNow();
-                if (context.mounted) Navigator.of(context).popUntil((route) => route.isFirst);
-              },
-              icon: const Icon(Icons.lock_outline),
-              label: const Text('Blocca ora'),
-            )
-          else
-            OutlinedButton.icon(
-              onPressed: _createPin,
-              icon: const Icon(Icons.lock_outline),
-              label: const Text('Imposta PIN'),
+          if (state.username != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text('Sei entrato come ${state.username}.'),
             ),
+          OutlinedButton.icon(
+            onPressed: () async {
+              await state.lockNow();
+              if (context.mounted) Navigator.of(context).popUntil((route) => route.isFirst);
+            },
+            icon: const Icon(Icons.lock_outline),
+            label: const Text('Blocca ora'),
+          ),
           const SizedBox(height: 24),
           Text(
             'Spesa · app personale per dispensa, pasti, spesa e acqua.',
