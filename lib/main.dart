@@ -168,7 +168,7 @@ class _ShellState extends State<Shell> {
                     const Icon(Icons.cloud_off, color: Colors.white, size: 20),
                     const SizedBox(width: 8),
                     const Expanded(
-                      child: Text('Offline: dati in cache. Le modifiche verranno sincronizzate al ritorno della rete.', style: TextStyle(color: Colors.white, fontSize: 13)),
+                      child: Text('Offline: dati in cache. Le modifiche non vengono salvate.', style: TextStyle(color: Colors.white, fontSize: 13)),
                     ),
                   ],
                 ),

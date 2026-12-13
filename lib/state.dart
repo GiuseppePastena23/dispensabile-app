@@ -31,7 +31,6 @@ class AppState extends ChangeNotifier {
   List<dynamic> foods = <dynamic>[];
   List<dynamic> recipes = <dynamic>[];
   bool offline = false;
-  final List<Map<String, dynamic>> _pendingActions = <Map<String, dynamic>>[];
 
   int accentIndex = 0;
   int secondaryIndex = 0;
@@ -81,7 +80,6 @@ class AppState extends ChangeNotifier {
     api.access = prefs.getString('access');
     api.refresh = prefs.getString('refresh');
     api.onTokens = _saveTokens;
-    await _loadPending();
     await checkAuth();
   }
 
@@ -147,8 +145,6 @@ class AppState extends ChangeNotifier {
       offline = false;
       // Cache data for offline use.
       await _cacheData();
-      // Replay pending actions.
-      await _syncPending();
     } on ApiException catch (exception) {
       offline = true;
       handle(exception);
@@ -191,99 +187,6 @@ class AppState extends ChangeNotifier {
     } catch (_) {}
   }
 
-  Future<void> _savePending() async {
-    try {
-      await prefs.setString('pending_actions', jsonEncode(_pendingActions));
-    } catch (_) {}
-  }
-
-  Future<void> _loadPending() async {
-    try {
-      final raw = prefs.getString('pending_actions');
-      if (raw != null) {
-        final list = jsonDecode(raw) as List<dynamic>;
-        _pendingActions.clear();
-        _pendingActions.addAll(list.whereType<Map<String, dynamic>>());
-      }
-    } catch (_) {}
-  }
-
-  Future<void> _syncPending() async {
-    if (_pendingActions.isEmpty) return;
-    final toSync = List<Map<String, dynamic>>.from(_pendingActions);
-    _pendingActions.clear();
-    for (final action in toSync) {
-      try {
-        await _replayAction(action);
-      } catch (_) {
-        _pendingActions.add(action);
-      }
-    }
-    await _savePending();
-  }
-
-  Future<void> _replayAction(Map<String, dynamic> action) async {
-    final type = action['type'] as String?;
-    switch (type) {
-      case 'addWater':
-        health['water'] = await api.addWater(action['day'] as String, action['ml'] as num);
-        break;
-      case 'removeWater':
-        health['water'] = await api.removeWater(action['id'] as int);
-        break;
-      case 'addMeal': {
-        diary = await api.addDiary({
-          'day': action['day'],
-          'meal': action['meal'],
-          'foodId': ?action['foodId'],
-          'recipeId': ?action['recipeId'],
-          'grams': action['grams'],
-        });
-        break;
-      }
-      case 'removeMeal':
-        diary = await api.deleteDiary(action['id'] as int);
-        break;
-      case 'addFood':
-        await api.addFood(action['payload'] as Map<String, dynamic>);
-        break;
-      case 'setStock':
-        await api.updateStock(action['id'] as int, action['grams'] as num);
-        break;
-      case 'addStock':
-        await api.addStock(action['foodId'] as int, action['payload'] as Map<String, dynamic>);
-        break;
-      case 'deleteFood':
-        await api.deleteFood(action['id'] as int);
-        break;
-      case 'addShoppingItem':
-        shopping = await api.addShoppingItem(action['name'] as String);
-        break;
-      case 'addShoppingFood':
-        shopping = await api.addShoppingFood(action['foodId'] as int);
-        break;
-      case 'removeShoppingItem':
-        shopping = await api.removeShoppingItem(action['id'] as int);
-        break;
-      case 'buyShoppingItem':
-        shopping = await api.buyShoppingItem(action['id'] as int, action['grams'] as num);
-        break;
-      case 'setBreakfastActive':
-        breakfast = await api.setBreakfastActive(action['active'] as bool);
-        break;
-      case 'addBreakfastItem':
-        breakfast = await api.addBreakfastItem(foodId: action['foodId'] as int?, recipeId: action['recipeId'] as int?, grams: action['grams'] as num);
-        break;
-      case 'removeBreakfastItem':
-        breakfast = await api.removeBreakfastItem(action['id'] as int);
-        break;
-      case 'applyMenu':
-        diary = await api.applyMenu(action['day'] as String, action['meal'] as String);
-        break;
-      default:
-        break;
-    }
-  }
 
   Future<bool> run(Future<void> Function() action) async {
     busy = true;
@@ -362,10 +265,9 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> addWater(num ml) async {
-    final payload = <String, dynamic>{'type': 'addWater', 'day': day, 'ml': ml};
     if (offline) {
-      _pendingActions.add(payload);
-      await _savePending();
+      error = 'Nessuna connessione. Modifica non salvata.';
+      notifyListeners();
       return;
     }
     try {
@@ -373,17 +275,15 @@ class AppState extends ChangeNotifier {
       notifyListeners();
     } on ApiException {
       offline = true;
-      _pendingActions.add(payload);
-      await _savePending();
+      error = 'Nessuna connessione. Modifica non salvata.';
       notifyListeners();
     }
   }
 
   Future<void> removeWater(int id) async {
-    final payload = <String, dynamic>{'type': 'removeWater', 'id': id};
     if (offline) {
-      _pendingActions.add(payload);
-      await _savePending();
+      error = 'Nessuna connessione. Modifica non salvata.';
+      notifyListeners();
       return;
     }
     try {
@@ -391,8 +291,7 @@ class AppState extends ChangeNotifier {
       notifyListeners();
     } on ApiException {
       offline = true;
-      _pendingActions.add(payload);
-      await _savePending();
+      error = 'Nessuna connessione. Modifica non salvata.';
       notifyListeners();
     }
   }
@@ -416,90 +315,74 @@ class AppState extends ChangeNotifier {
       });
 
   Future<bool> addFood(Map<String, dynamic> payload) async {
-    final item = <String, dynamic>{'type': 'addFood', 'payload': payload};
     if (offline) {
-      _pendingActions.add(item);
-      await _savePending();
-      return true;
+      error = 'Nessuna connessione. Modifica non salvata.';
+      notifyListeners();
+      return false;
     }
     final ok = await run(() async {
       await api.addFood(payload);
     });
     if (!ok && offline) {
-      _pendingActions.add(item);
-      await _savePending();
-      return true;
+      error = 'Nessuna connessione. Modifica non salvata.';
+      return false;
     }
     return ok;
   }
 
   Future<bool> setStock(int id, num grams) async {
-    final item = <String, dynamic>{'type': 'setStock', 'id': id, 'grams': grams};
     if (offline) {
-      _pendingActions.add(item);
-      await _savePending();
-      return true;
+      error = 'Nessuna connessione. Modifica non salvata.';
+      notifyListeners();
+      return false;
     }
     final ok = await run(() async {
       await api.updateStock(id, grams);
     });
     if (!ok && offline) {
-      _pendingActions.add(item);
-      await _savePending();
-      return true;
+      error = 'Nessuna connessione. Modifica non salvata.';
+      return false;
     }
     return ok;
   }
 
   Future<bool> addStock(int foodId, Map<String, dynamic> payload) async {
-    final item = <String, dynamic>{'type': 'addStock', 'foodId': foodId, 'payload': payload};
     if (offline) {
-      _pendingActions.add(item);
-      await _savePending();
-      return true;
+      error = 'Nessuna connessione. Modifica non salvata.';
+      notifyListeners();
+      return false;
     }
     final ok = await run(() async {
       await api.addStock(foodId, payload);
     });
     if (!ok && offline) {
-      _pendingActions.add(item);
-      await _savePending();
-      return true;
+      error = 'Nessuna connessione. Modifica non salvata.';
+      return false;
     }
     return ok;
   }
 
   Future<bool> deleteFood(int id) async {
-    final item = <String, dynamic>{'type': 'deleteFood', 'id': id};
     if (offline) {
-      _pendingActions.add(item);
-      await _savePending();
-      return true;
+      error = 'Nessuna connessione. Modifica non salvata.';
+      notifyListeners();
+      return false;
     }
     final ok = await run(() async {
       await api.deleteFood(id);
     });
     if (!ok && offline) {
-      _pendingActions.add(item);
-      await _savePending();
-      return true;
+      error = 'Nessuna connessione. Modifica non salvata.';
+      return false;
     }
     return ok;
   }
 
   Future<bool> addMeal({required String meal, int? foodId, int? recipeId, required num grams}) async {
-    final payload = <String, dynamic>{
-      'type': 'addMeal',
-      'day': day,
-      'meal': meal,
-      'foodId': foodId,
-      'recipeId': recipeId,
-      'grams': grams,
-    };
     if (offline) {
-      _pendingActions.add(payload);
-      await _savePending();
-      return true;
+      error = 'Nessuna connessione. Modifica non salvata.';
+      notifyListeners();
+      return false;
     }
     final ok = await run(() async {
       diary = await api.addDiary({
@@ -511,27 +394,24 @@ class AppState extends ChangeNotifier {
       });
     });
     if (!ok && offline) {
-      _pendingActions.add(payload);
-      await _savePending();
-      return true;
+      error = 'Nessuna connessione. Modifica non salvata.';
+      return false;
     }
     return ok;
   }
 
   Future<bool> removeMeal(int id) async {
-    final payload = <String, dynamic>{'type': 'removeMeal', 'id': id};
     if (offline) {
-      _pendingActions.add(payload);
-      await _savePending();
-      return true;
+      error = 'Nessuna connessione. Modifica non salvata.';
+      notifyListeners();
+      return false;
     }
     final ok = await run(() async {
       diary = await api.deleteDiary(id);
     });
     if (!ok && offline) {
-      _pendingActions.add(payload);
-      await _savePending();
-      return true;
+      error = 'Nessuna connessione. Modifica non salvata.';
+      return false;
     }
     return ok;
   }
@@ -545,19 +425,17 @@ class AppState extends ChangeNotifier {
       });
 
   Future<bool> applyMenu(String meal) async {
-    final item = <String, dynamic>{'type': 'applyMenu', 'day': day, 'meal': meal};
     if (offline) {
-      _pendingActions.add(item);
-      await _savePending();
-      return true;
+      error = 'Nessuna connessione. Modifica non salvata.';
+      notifyListeners();
+      return false;
     }
     final ok = await run(() async {
       diary = await api.applyMenu(day, meal);
     });
     if (!ok && offline) {
-      _pendingActions.add(item);
-      await _savePending();
-      return true;
+      error = 'Nessuna connessione. Modifica non salvata.';
+      return false;
     }
     return ok;
   }
@@ -568,127 +446,113 @@ class AppState extends ChangeNotifier {
       });
 
   Future<bool> setBreakfastActive(bool active) async {
-    final item = <String, dynamic>{'type': 'setBreakfastActive', 'active': active};
     if (offline) {
-      _pendingActions.add(item);
-      await _savePending();
-      return true;
+      error = 'Nessuna connessione. Modifica non salvata.';
+      notifyListeners();
+      return false;
     }
     final ok = await run(() async {
       breakfast = await api.setBreakfastActive(active);
     });
     if (!ok && offline) {
-      _pendingActions.add(item);
-      await _savePending();
-      return true;
+      error = 'Nessuna connessione. Modifica non salvata.';
+      return false;
     }
     return ok;
   }
 
   Future<bool> addBreakfastItem({int? foodId, int? recipeId, required num grams}) async {
-    final item = <String, dynamic>{'type': 'addBreakfastItem', 'foodId': foodId, 'recipeId': recipeId, 'grams': grams};
     if (offline) {
-      _pendingActions.add(item);
-      await _savePending();
-      return true;
+      error = 'Nessuna connessione. Modifica non salvata.';
+      notifyListeners();
+      return false;
     }
     final ok = await run(() async {
       breakfast = await api.addBreakfastItem(foodId: foodId, recipeId: recipeId, grams: grams);
     });
     if (!ok && offline) {
-      _pendingActions.add(item);
-      await _savePending();
-      return true;
+      error = 'Nessuna connessione. Modifica non salvata.';
+      return false;
     }
     return ok;
   }
 
   Future<bool> removeBreakfastItem(int id) async {
-    final item = <String, dynamic>{'type': 'removeBreakfastItem', 'id': id};
     if (offline) {
-      _pendingActions.add(item);
-      await _savePending();
-      return true;
+      error = 'Nessuna connessione. Modifica non salvata.';
+      notifyListeners();
+      return false;
     }
     final ok = await run(() async {
       breakfast = await api.removeBreakfastItem(id);
     });
     if (!ok && offline) {
-      _pendingActions.add(item);
-      await _savePending();
-      return true;
+      error = 'Nessuna connessione. Modifica non salvata.';
+      return false;
     }
     return ok;
   }
 
   Future<bool> addShoppingItem(String name) async {
-    final item = <String, dynamic>{'type': 'addShoppingItem', 'name': name};
     if (offline) {
-      _pendingActions.add(item);
-      await _savePending();
-      return true;
+      error = 'Nessuna connessione. Modifica non salvata.';
+      notifyListeners();
+      return false;
     }
     final ok = await run(() async {
       shopping = await api.addShoppingItem(name);
     });
     if (!ok && offline) {
-      _pendingActions.add(item);
-      await _savePending();
-      return true;
+      error = 'Nessuna connessione. Modifica non salvata.';
+      return false;
     }
     return ok;
   }
 
   Future<bool> addShoppingFood(int foodId) async {
-    final item = <String, dynamic>{'type': 'addShoppingFood', 'foodId': foodId};
     if (offline) {
-      _pendingActions.add(item);
-      await _savePending();
-      return true;
+      error = 'Nessuna connessione. Modifica non salvata.';
+      notifyListeners();
+      return false;
     }
     final ok = await run(() async {
       shopping = await api.addShoppingFood(foodId);
     });
     if (!ok && offline) {
-      _pendingActions.add(item);
-      await _savePending();
-      return true;
+      error = 'Nessuna connessione. Modifica non salvata.';
+      return false;
     }
     return ok;
   }
 
   Future<bool> removeShoppingItem(int id) async {
-    final item = <String, dynamic>{'type': 'removeShoppingItem', 'id': id};
     if (offline) {
-      _pendingActions.add(item);
-      await _savePending();
-      return true;
+      error = 'Nessuna connessione. Modifica non salvata.';
+      notifyListeners();
+      return false;
     }
     final ok = await run(() async {
       shopping = await api.removeShoppingItem(id);
     });
     if (!ok && offline) {
-      _pendingActions.add(item);
-      await _savePending();
-      return true;
+      error = 'Nessuna connessione. Modifica non salvata.';
+      return false;
     }
     return ok;
   }
 
   Future<bool> buyShoppingItem(int id, num grams) async {
-    final item = <String, dynamic>{'type': 'buyShoppingItem', 'id': id, 'grams': grams};
     if (offline) {
-      _pendingActions.add(item);
-      await _savePending();
-      return true;
+      error = 'Nessuna connessione. Modifica non salvata.';
+      notifyListeners();
+      return false;
     }
     final ok = await run(() async {
       shopping = await api.buyShoppingItem(id, grams);
     });
     if (!ok && offline) {
-      _pendingActions.add(item);
-      await _savePending();
-      return true;
+      error = 'Nessuna connessione. Modifica non salvata.';
+      return false;
     }
     return ok;
   }
