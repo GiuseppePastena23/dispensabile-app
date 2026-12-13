@@ -174,7 +174,34 @@ class _PantryPageState extends State<PantryPage> {
                       }
                     }
 
-                    return Card(
+                    return Dismissible(
+                      key: ValueKey('food-${food['id']}'),
+                      background: Container(
+                        alignment: Alignment.centerLeft,
+                        padding: const EdgeInsets.only(left: 20),
+                        color: Theme.of(context).colorScheme.primaryContainer,
+                        child: const Icon(Icons.restaurant_outlined),
+                      ),
+                      secondaryBackground: Container(
+                        alignment: Alignment.centerRight,
+                        padding: const EdgeInsets.only(right: 20),
+                        color: Theme.of(context).colorScheme.secondaryContainer,
+                        child: const Icon(Icons.add_shopping_cart_outlined),
+                      ),
+                      confirmDismiss: (direction) async {
+                        if (direction == DismissDirection.startToEnd) {
+                          await _swipeToDiary(context, state, food);
+                        } else {
+                          final ok = await state.addShoppingFood(food['id'] as int);
+                          if (ok && context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text('${food['name']} aggiunto alla spesa.')),
+                            );
+                          }
+                        }
+                        return false;
+                      },
+                      child: Card(
                       child: ListTile(
                         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
                         title: Text('${food['name']}'),
@@ -200,7 +227,8 @@ class _PantryPageState extends State<PantryPage> {
                         trailing: const Icon(Icons.chevron_right),
                         onTap: () => _openFood(context, state, food),
                       ),
-                    );
+                    ),
+                  );
                   },
                 ),
         ),
@@ -226,6 +254,36 @@ class _PantryPageState extends State<PantryPage> {
     } catch (_) {
       return 999;
     }
+  }
+
+  Future<void> _swipeToDiary(BuildContext context, dynamic state, Map<String, dynamic> food) async {
+    final gramsCtrl = TextEditingController(text: '100');
+    final amount = await showDialog<double>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('${food['name']}'),
+        content: TextField(
+          controller: gramsCtrl,
+          autofocus: true,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          decoration: const InputDecoration(labelText: 'Grammi'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: const Text('Annulla')),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(
+              double.tryParse(gramsCtrl.text.replaceAll(',', '.')) ?? 0,
+            ),
+            child: const Text('Aggiungi'),
+          ),
+        ],
+      ),
+    );
+    gramsCtrl.dispose();
+    if (amount == null || amount <= 0 || !context.mounted) return;
+    final meal = await _pickMeal(context);
+    if (meal == null || !context.mounted) return;
+    await state.addMeal(meal: meal, foodId: food['id'] as int, grams: amount);
   }
 
   Future<void> _openFood(BuildContext context, dynamic state, Map<String, dynamic> food) async {
