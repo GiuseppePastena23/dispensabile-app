@@ -1,0 +1,283 @@
+import 'package:flutter/material.dart';
+
+import '../api.dart';
+import '../main.dart';
+
+class AddFoodPage extends StatefulWidget {
+  const AddFoodPage({super.key});
+
+  @override
+  State<AddFoodPage> createState() => _AddFoodPageState();
+}
+
+class _AddFoodPageState extends State<AddFoodPage> {
+  final name = TextEditingController();
+  final barcode = TextEditingController();
+  final amount = TextEditingController();
+  final pieceWeight = TextEditingController();
+  final kcal = TextEditingController();
+  final protein = TextEditingController();
+  final carbs = TextEditingController();
+  final fat = TextEditingController();
+  final salt = TextEditingController();
+
+  String unit = 'g';
+  DateTime? expiry;
+  String? info;
+  String? error;
+  bool busy = false;
+  bool advanced = false;
+
+  @override
+  void dispose() {
+    for (final controller in [name, barcode, amount, pieceWeight, kcal, protein, carbs, fat, salt]) {
+      controller.dispose();
+    }
+    super.dispose();
+  }
+
+  double? get piece => double.tryParse(pieceWeight.text.replaceAll(',', '.'));
+
+  Future<void> lookup() async {
+    final code = barcode.text.replaceAll(RegExp(r'\D'), '');
+    if (code.length < 6) {
+      setState(() => error = 'Il codice deve avere almeno 6 cifre.');
+      return;
+    }
+    final state = AppScope.of(context);
+    setState(() {
+      busy = true;
+      error = null;
+      info = 'Cerco il prodotto…';
+    });
+    try {
+      final result = await state.api.barcode(code);
+      final existing = result['existingId'];
+      if (existing != null) {
+        for (final item in state.foods.whereType<Map<String, dynamic>>()) {
+          if (item['id'] == existing) {
+            name.text = '${item['name']}';
+            break;
+          }
+        }
+        setState(() => info = 'Prodotto già in dispensa. Aggiungi solo la quantità.');
+      } else if (result['found'] == true) {
+        name.text = '${result['name'] ?? ''}';
+        final per100 = (result['per100g'] as Map<String, dynamic>?) ?? <String, dynamic>{};
+        kcal.text = per100['kcal']?.toString() ?? '';
+        protein.text = per100['protein']?.toString() ?? '';
+        carbs.text = per100['carbs']?.toString() ?? '';
+        fat.text = per100['fat']?.toString() ?? '';
+        salt.text = per100['salt']?.toString() ?? '';
+        final packageGrams = result['packageGrams'] as num?;
+        if (packageGrams != null && packageGrams > 0 && amount.text.isEmpty) {
+          amount.text = packageGrams.round().toString();
+        }
+        advanced = true;
+        setState(() => info = 'Valori trovati su Open Food Facts. Controllali.');
+      } else {
+        setState(() => info = 'Prodotto non trovato. Scrivi i valori a mano.');
+      }
+    } on ApiException catch (exception) {
+      setState(() => error = exception.message);
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> save() async {
+    final state = AppScope.of(context);
+    final title = name.text.trim();
+    if (title.isEmpty) {
+      setState(() => error = 'Scrivi il nome del prodotto.');
+      return;
+    }
+
+    final quantity = double.tryParse(amount.text.replaceAll(',', '.'));
+    if (quantity == null || quantity <= 0) {
+      setState(() => error = 'Scrivi quanto ne hai comprato.');
+      return;
+    }
+
+    final gramsPerPiece = piece;
+    if (unit == 'pz' && (gramsPerPiece == null || gramsPerPiece <= 0)) {
+      setState(() => error = 'Scrivi quanto pesa un pezzo.');
+      return;
+    }
+
+    final purchaseGrams = unit == 'pz' ? quantity * gramsPerPiece! : quantity;
+
+    setState(() {
+      busy = true;
+      error = null;
+    });
+
+    final ok = await state.addFood({
+      'name': title,
+      'barcode': barcode.text.trim(),
+      'unit': unit == 'pz' ? 'g' : unit,
+      'gramsPerPiece': gramsPerPiece?.toString() ?? '',
+      'kcal': kcal.text.trim(),
+      'protein': protein.text.trim(),
+      'carbs': carbs.text.trim(),
+      'fat': fat.text.trim(),
+      'salt': salt.text.trim(),
+      'purchase': {
+        'grams': purchaseGrams.toString(),
+        'expiresOn': expiry == null ? null : expiry!.toIso8601String().substring(0, 10),
+      },
+    });
+
+    if (!mounted) return;
+    if (ok) {
+      Navigator.of(context).pop();
+    } else {
+      setState(() {
+        busy = false;
+        error = state.error ?? 'Non sono riuscito a salvare.';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Nuovo prodotto')),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+        children: [
+          Text('1. Cosa hai comprato', style: theme.textTheme.titleMedium),
+          const SizedBox(height: 8),
+          TextField(
+            controller: name,
+            textCapitalization: TextCapitalization.sentences,
+            decoration: const InputDecoration(labelText: 'Nome', hintText: 'Es. Yogurt greco'),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: barcode,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(labelText: 'Barcode (facoltativo)'),
+                ),
+              ),
+              const SizedBox(width: 8),
+              OutlinedButton(
+                onPressed: busy ? null : lookup,
+                child: const Text('Cerca'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 20),
+          Text('2. Quanto ne hai', style: theme.textTheme.titleMedium),
+          const SizedBox(height: 8),
+          SegmentedButton<String>(
+            showSelectedIcon: false,
+            segments: const [
+              ButtonSegment(value: 'g', label: Text('grammi')),
+              ButtonSegment(value: 'ml', label: Text('ml')),
+              ButtonSegment(value: 'pz', label: Text('pezzi')),
+            ],
+            selected: {unit},
+            onSelectionChanged: (value) => setState(() => unit = value.first),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: amount,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  decoration: InputDecoration(
+                    labelText: unit == 'pz' ? 'Pezzi comprati' : unit == 'ml' ? 'Millilitri' : 'Grammi',
+                  ),
+                ),
+              ),
+              if (unit == 'pz') ...[
+                const SizedBox(width: 12),
+                Expanded(
+                  child: TextField(
+                    controller: pieceWeight,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: const InputDecoration(labelText: 'Un pezzo pesa (g)'),
+                  ),
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: 12),
+          ListTile(
+            contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+            leading: const Icon(Icons.event_outlined),
+            title: Text(expiry == null ? 'Scadenza (facoltativa)' : 'Scade il ${expiry!.day}/${expiry!.month}/${expiry!.year}'),
+            trailing: expiry == null
+                ? null
+                : IconButton(
+                    onPressed: () => setState(() => expiry = null),
+                    icon: const Icon(Icons.close, size: 18),
+                  ),
+            onTap: () async {
+              final now = DateTime.now();
+              final picked = await showDatePicker(
+                context: context,
+                initialDate: expiry ?? now,
+                firstDate: now.subtract(const Duration(days: 1)),
+                lastDate: now.add(const Duration(days: 3650)),
+              );
+              if (picked != null) setState(() => expiry = picked);
+            },
+          ),
+          const SizedBox(height: 8),
+          ExpansionTile(
+            tilePadding: EdgeInsets.zero,
+            initiallyExpanded: advanced,
+            title: const Text('Valori nutrizionali'),
+            subtitle: const Text('Facoltativi, servono per calorie e macro'),
+            childrenPadding: const EdgeInsets.only(bottom: 12),
+            children: [
+              Row(
+                children: [
+                  Expanded(child: TextField(controller: kcal, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'kcal / 100 g'))),
+                  const SizedBox(width: 8),
+                  Expanded(child: TextField(controller: protein, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Proteine'))),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(child: TextField(controller: carbs, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Carboidrati'))),
+                  const SizedBox(width: 8),
+                  Expanded(child: TextField(controller: fat, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Grassi'))),
+                ],
+              ),
+              const SizedBox(height: 8),
+              TextField(controller: salt, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Sale')),
+            ],
+          ),
+          if (info != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Text(info!, style: TextStyle(color: scheme.onSurfaceVariant)),
+            ),
+          if (error != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Text(error!, style: TextStyle(color: scheme.error)),
+            ),
+          const SizedBox(height: 20),
+          FilledButton(
+            onPressed: busy ? null : save,
+            child: busy
+                ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                : const Text('Salva in dispensa'),
+          ),
+        ],
+      ),
+    );
+  }
+}
