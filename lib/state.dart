@@ -276,6 +276,26 @@ class AppState extends ChangeNotifier {
     });
   }
 
+  Future<List<Map<String, dynamic>>> waterHistory(int days) async {
+    final now = DateTime.now();
+    final results = await Future.wait(List.generate(days, (i) {
+      final d = dayKey(now.subtract(Duration(days: days - 1 - i)));
+      return api.health(d).then((h) {
+        final w = h['water'] as Map<String, dynamic>? ?? <String, dynamic>{};
+        return <String, dynamic>{
+          'day': d,
+          'total_ml': (w['total_ml'] as num?) ?? 0,
+          'goal_ml': (w['goal_ml'] as num?) ?? 2000,
+        };
+      }).catchError((_) => <String, dynamic>{
+            'day': d,
+            'total_ml': 0,
+            'goal_ml': 2000,
+          });
+    }));
+    return results;
+  }
+
   Future<void> removeWater(int id) async {
     await run(() async {
       await api.removeWater(id);

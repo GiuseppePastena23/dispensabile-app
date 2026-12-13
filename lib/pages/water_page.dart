@@ -120,6 +120,10 @@ class WaterPage extends StatelessWidget {
                 ],
               ),
             ),
+          const SizedBox(height: 20),
+          Text('Storico (ultimi 7 giorni)', style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 8),
+          _WaterHistory(state: state),
         ],
       ),
     );
@@ -239,6 +243,50 @@ class _CustomAmountState extends State<_CustomAmount> {
           child: const Text('Aggiungi'),
         ),
       ],
+    );
+  }
+}
+
+
+class _WaterHistory extends StatefulWidget {
+  const _WaterHistory({required this.state});
+  final dynamic state;
+
+  @override
+  State<_WaterHistory> createState() => _WaterHistoryState();
+}
+
+class _WaterHistoryState extends State<_WaterHistory> {
+  late Future<List<Map<String, dynamic>>> _future;
+
+  @override
+  void initState() {
+    super.initState();
+    _future = widget.state.waterHistory(7);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<List<Map<String, dynamic>>>(
+      future: _future,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        final data = snapshot.data ?? <Map<String, dynamic>>[];
+        return Card(
+          child: Column(
+            children: [
+              for (final row in data)
+                ListTile(
+                  dense: true,
+                  title: Text('${row['day']}'),
+                  trailing: Text('${mlText(row['total_ml'] as num?)} / ${mlText(row['goal_ml'] as num?)}'),
+                ),
+            ],
+          ),
+        );
+      },
     );
   }
 }

@@ -351,6 +351,15 @@ class _PantryPageState extends State<PantryPage> {
             const SizedBox(height: 8),
             OutlinedButton.icon(
               onPressed: () async {
+                final ok = await state.setStock(food['id'] as int, 0);
+                if (ok && sheetContext.mounted) Navigator.of(sheetContext).pop();
+              },
+              icon: const Icon(Icons.check_circle_outline),
+              label: const Text('Segna come finito (scorta a 0)'),
+            ),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: () async {
                 Navigator.of(sheetContext).pop();
                 await _buyMore(context, state, food);
               },
