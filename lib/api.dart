@@ -206,6 +206,7 @@ class Api {
 
   // Statistiche settimanali.
   Future<Map<String, dynamic>> weekStats(String? to) => getMap('/api/stats/week', query: to == null ? null : {'to': to});
+  Future<Map<String, dynamic>> saveWeight(num kg) => postMap('/api/weight', {'kg': kg});
   Future<Map<String, dynamic>> addFood(Map<String, dynamic> payload) => postMap('/api/foods', payload);
   Future<Map<String, dynamic>> updateStock(int id, num grams) =>
       patchMap('/api/foods/$id/stock', {'grams': grams});
