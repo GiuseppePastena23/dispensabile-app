@@ -209,6 +209,9 @@ class Api {
   Future<Map<String, dynamic>> addFood(Map<String, dynamic> payload) => postMap('/api/foods', payload);
   Future<Map<String, dynamic>> updateStock(int id, num grams) =>
       patchMap('/api/foods/$id/stock', {'grams': grams});
+
+  Future<Map<String, dynamic>> addStock(int foodId, Map<String, dynamic> payload) =>
+      postMap('/api/stock', {'foodId': foodId, ...payload});
   Future<Map<String, dynamic>> barcode(String code) => getMap('/api/barcode/$code');
   Future<Map<String, dynamic>> offSearch(String query) => getMap('/api/off/search', query: {'q': query});
   Future<Map<String, dynamic>> deleteFood(int id) async {

@@ -170,6 +170,15 @@ class _PantryPageState extends State<PantryPage> {
             ),
             const SizedBox(height: 8),
             OutlinedButton.icon(
+              onPressed: () async {
+                Navigator.of(sheetContext).pop();
+                await _buyMore(context, state, food);
+              },
+              icon: const Icon(Icons.add_shopping_cart_outlined),
+              label: const Text('Ho comprato di nuovo (aggiungi scorta)'),
+            ),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
               onPressed: () {
                 Navigator.of(sheetContext).pop();
                 Navigator.of(context).push(
@@ -206,5 +215,87 @@ class _PantryPageState extends State<PantryPage> {
       ),
     );
     grams.dispose();
+  }
+
+  Future<void> _buyMore(BuildContext context, dynamic state, Map<String, dynamic> food) async {
+    final gramsCtrl = TextEditingController();
+    final pieceCtrl = TextEditingController();
+    bool opened = false;
+    DateTime? expiry;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          title: Text('Ho comprato ${food['name']}'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Prodotto già aperto'),
+                  value: opened,
+                  onChanged: (v) => setDialogState(() => opened = v),
+                ),
+                TextField(
+                  controller: gramsCtrl,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  decoration: InputDecoration(
+                    labelText: opened ? 'Quanto ne resta' : 'Grammi comprati',
+                  ),
+                ),
+                if (opened) ...[
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: pieceCtrl,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: const InputDecoration(labelText: 'Quantità originale'),
+                  ),
+                ],
+                const SizedBox(height: 8),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.event_outlined),
+                  title: Text(expiry == null ? 'Scadenza (facoltativa)' : 'Scade il ${expiry!.day}/${expiry!.month}/${expiry!.year}'),
+                  trailing: expiry == null ? null : IconButton(
+                    onPressed: () => setDialogState(() => expiry = null),
+                    icon: const Icon(Icons.close, size: 18),
+                  ),
+                  onTap: () async {
+                    final now = DateTime.now();
+                    final picked = await showDatePicker(
+                      context: dialogContext,
+                      initialDate: expiry ?? now,
+                      firstDate: now.subtract(const Duration(days: 1)),
+                      lastDate: now.add(const Duration(days: 3650)),
+                    );
+                    if (picked != null) setDialogState(() => expiry = picked);
+                  },
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: const Text('Annulla')),
+            FilledButton(
+              onPressed: () async {
+                final qty = double.tryParse(gramsCtrl.text.replaceAll(',', '.'));
+                if (qty == null || qty <= 0) return;
+                final payload = <String, dynamic>{
+                  'grams': opened ? qty : qty,
+                  'initialGrams': opened ? (double.tryParse(pieceCtrl.text.replaceAll(',', '.')) ?? qty) : null,
+                  'expiresOn': expiry?.toIso8601String().substring(0, 10),
+                };
+                final ok = await state.addStock(food['id'] as int, payload);
+                if (ok && dialogContext.mounted) Navigator.of(dialogContext).pop();
+              },
+              child: const Text('Aggiungi'),
+            ),
+          ],
+        ),
+      ),
+    );
+    gramsCtrl.dispose();
+    pieceCtrl.dispose();
   }
 }

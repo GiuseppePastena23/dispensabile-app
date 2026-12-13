@@ -306,6 +306,10 @@ class AppState extends ChangeNotifier {
         await api.updateStock(id, grams);
       });
 
+  Future<bool> addStock(int foodId, Map<String, dynamic> payload) => run(() async {
+        await api.addStock(foodId, payload);
+      });
+
   Future<bool> deleteFood(int id) => run(() async {
         await api.deleteFood(id);
       });
