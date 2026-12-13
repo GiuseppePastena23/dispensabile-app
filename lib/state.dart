@@ -189,6 +189,11 @@ class AppState extends ChangeNotifier {
 
 
   Future<bool> run(Future<void> Function() action) async {
+    if (offline) {
+      error = 'Nessuna connessione. Modifica non salvata.';
+      notifyListeners();
+      return false;
+    }
     busy = true;
     error = null;
     notifyListeners();
@@ -265,45 +270,26 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> addWater(num ml) async {
-    if (offline) {
-      error = 'Nessuna connessione. Modifica non salvata.';
-      notifyListeners();
-      return;
-    }
-    try {
-      health['water'] = await api.addWater(day, ml);
-      notifyListeners();
-    } on ApiException {
-      offline = true;
-      error = 'Nessuna connessione. Modifica non salvata.';
-      notifyListeners();
-    }
+    await run(() async {
+      await api.addWater(day, ml);
+    });
   }
 
   Future<void> removeWater(int id) async {
-    if (offline) {
-      error = 'Nessuna connessione. Modifica non salvata.';
-      notifyListeners();
-      return;
-    }
-    try {
-      health['water'] = await api.removeWater(id);
-      notifyListeners();
-    } on ApiException {
-      offline = true;
-      error = 'Nessuna connessione. Modifica non salvata.';
-      notifyListeners();
-    }
+    await run(() async {
+      await api.removeWater(id);
+    });
   }
 
   Future<void> saveWaterSettings(num goal, num glass, num bottle, [List<num> custom = const []]) async {
-    health['water'] = await api.saveWaterSettings({
-      'goalMl': goal,
-      'glassMl': glass,
-      'bottleMl': bottle,
-      'customMl': custom,
+    await run(() async {
+      await api.saveWaterSettings({
+        'goalMl': goal,
+        'glassMl': glass,
+        'bottleMl': bottle,
+        'customMl': custom,
+      });
     });
-    notifyListeners();
   }
 
   Future<bool> setTarget(num kcal, num protein, num carbs, num fat) => run(() async {
@@ -314,107 +300,35 @@ class AppState extends ChangeNotifier {
         health = await api.health(day);
       });
 
-  Future<bool> addFood(Map<String, dynamic> payload) async {
-    if (offline) {
-      error = 'Nessuna connessione. Modifica non salvata.';
-      notifyListeners();
-      return false;
-    }
-    final ok = await run(() async {
-      await api.addFood(payload);
-    });
-    if (!ok && offline) {
-      error = 'Nessuna connessione. Modifica non salvata.';
-      return false;
-    }
-    return ok;
-  }
-
-  Future<bool> setStock(int id, num grams) async {
-    if (offline) {
-      error = 'Nessuna connessione. Modifica non salvata.';
-      notifyListeners();
-      return false;
-    }
-    final ok = await run(() async {
-      await api.updateStock(id, grams);
-    });
-    if (!ok && offline) {
-      error = 'Nessuna connessione. Modifica non salvata.';
-      return false;
-    }
-    return ok;
-  }
-
-  Future<bool> addStock(int foodId, Map<String, dynamic> payload) async {
-    if (offline) {
-      error = 'Nessuna connessione. Modifica non salvata.';
-      notifyListeners();
-      return false;
-    }
-    final ok = await run(() async {
-      await api.addStock(foodId, payload);
-    });
-    if (!ok && offline) {
-      error = 'Nessuna connessione. Modifica non salvata.';
-      return false;
-    }
-    return ok;
-  }
-
-  Future<bool> deleteFood(int id) async {
-    if (offline) {
-      error = 'Nessuna connessione. Modifica non salvata.';
-      notifyListeners();
-      return false;
-    }
-    final ok = await run(() async {
-      await api.deleteFood(id);
-    });
-    if (!ok && offline) {
-      error = 'Nessuna connessione. Modifica non salvata.';
-      return false;
-    }
-    return ok;
-  }
-
-  Future<bool> addMeal({required String meal, int? foodId, int? recipeId, required num grams}) async {
-    if (offline) {
-      error = 'Nessuna connessione. Modifica non salvata.';
-      notifyListeners();
-      return false;
-    }
-    final ok = await run(() async {
-      diary = await api.addDiary({
-        'day': day,
-        'meal': meal,
-        'foodId': ?foodId,
-        'recipeId': ?recipeId,
-        'grams': grams,
+  Future<bool> addFood(Map<String, dynamic> payload) => run(() async {
+        await api.addFood(payload);
       });
-    });
-    if (!ok && offline) {
-      error = 'Nessuna connessione. Modifica non salvata.';
-      return false;
-    }
-    return ok;
-  }
 
-  Future<bool> removeMeal(int id) async {
-    if (offline) {
-      error = 'Nessuna connessione. Modifica non salvata.';
-      notifyListeners();
-      return false;
-    }
-    final ok = await run(() async {
-      diary = await api.deleteDiary(id);
-    });
-    if (!ok && offline) {
-      error = 'Nessuna connessione. Modifica non salvata.';
-      return false;
-    }
-    return ok;
-  }
+  Future<bool> setStock(int id, num grams) => run(() async {
+        await api.updateStock(id, grams);
+      });
+
+  Future<bool> addStock(int foodId, Map<String, dynamic> payload) => run(() async {
+        await api.addStock(foodId, payload);
+      });
+
+  Future<bool> deleteFood(int id) => run(() async {
+        await api.deleteFood(id);
+      });
+
+  Future<bool> addMeal({required String meal, int? foodId, int? recipeId, required num grams}) => run(() async {
+        await api.addDiary({
+          'day': day,
+          'meal': meal,
+          'foodId': ?foodId,
+          'recipeId': ?recipeId,
+          'grams': grams,
+        });
+      });
+
+  Future<bool> removeMeal(int id) => run(() async {
+        await api.deleteDiary(id);
+      });
 
   Future<bool> setFoodTags(int id, List<String> tags) => run(() async {
         await api.updateTags(id, tags);
@@ -424,138 +338,42 @@ class AppState extends ChangeNotifier {
         menu = await api.generateMenu(day, meal);
       });
 
-  Future<bool> applyMenu(String meal) async {
-    if (offline) {
-      error = 'Nessuna connessione. Modifica non salvata.';
-      notifyListeners();
-      return false;
-    }
-    final ok = await run(() async {
-      diary = await api.applyMenu(day, meal);
-    });
-    if (!ok && offline) {
-      error = 'Nessuna connessione. Modifica non salvata.';
-      return false;
-    }
-    return ok;
-  }
+  Future<bool> applyMenu(String meal) => run(() async {
+        await api.applyMenu(day, meal);
+      });
 
   Future<bool> saveMenuSettings(Map<String, dynamic> payload) => run(() async {
         await api.saveMenuSettings(payload);
         menu = await api.menu(day);
       });
 
-  Future<bool> setBreakfastActive(bool active) async {
-    if (offline) {
-      error = 'Nessuna connessione. Modifica non salvata.';
-      notifyListeners();
-      return false;
-    }
-    final ok = await run(() async {
-      breakfast = await api.setBreakfastActive(active);
-    });
-    if (!ok && offline) {
-      error = 'Nessuna connessione. Modifica non salvata.';
-      return false;
-    }
-    return ok;
-  }
+  Future<bool> setBreakfastActive(bool active) => run(() async {
+        await api.setBreakfastActive(active);
+      });
 
-  Future<bool> addBreakfastItem({int? foodId, int? recipeId, required num grams}) async {
-    if (offline) {
-      error = 'Nessuna connessione. Modifica non salvata.';
-      notifyListeners();
-      return false;
-    }
-    final ok = await run(() async {
-      breakfast = await api.addBreakfastItem(foodId: foodId, recipeId: recipeId, grams: grams);
-    });
-    if (!ok && offline) {
-      error = 'Nessuna connessione. Modifica non salvata.';
-      return false;
-    }
-    return ok;
-  }
+  Future<bool> addBreakfastItem({int? foodId, int? recipeId, required num grams}) => run(() async {
+        await api.addBreakfastItem(foodId: foodId, recipeId: recipeId, grams: grams);
+      });
 
-  Future<bool> removeBreakfastItem(int id) async {
-    if (offline) {
-      error = 'Nessuna connessione. Modifica non salvata.';
-      notifyListeners();
-      return false;
-    }
-    final ok = await run(() async {
-      breakfast = await api.removeBreakfastItem(id);
-    });
-    if (!ok && offline) {
-      error = 'Nessuna connessione. Modifica non salvata.';
-      return false;
-    }
-    return ok;
-  }
+  Future<bool> removeBreakfastItem(int id) => run(() async {
+        await api.removeBreakfastItem(id);
+      });
 
-  Future<bool> addShoppingItem(String name) async {
-    if (offline) {
-      error = 'Nessuna connessione. Modifica non salvata.';
-      notifyListeners();
-      return false;
-    }
-    final ok = await run(() async {
-      shopping = await api.addShoppingItem(name);
-    });
-    if (!ok && offline) {
-      error = 'Nessuna connessione. Modifica non salvata.';
-      return false;
-    }
-    return ok;
-  }
+  Future<bool> addShoppingItem(String name) => run(() async {
+        await api.addShoppingItem(name);
+      });
 
-  Future<bool> addShoppingFood(int foodId) async {
-    if (offline) {
-      error = 'Nessuna connessione. Modifica non salvata.';
-      notifyListeners();
-      return false;
-    }
-    final ok = await run(() async {
-      shopping = await api.addShoppingFood(foodId);
-    });
-    if (!ok && offline) {
-      error = 'Nessuna connessione. Modifica non salvata.';
-      return false;
-    }
-    return ok;
-  }
+  Future<bool> addShoppingFood(int foodId) => run(() async {
+        await api.addShoppingFood(foodId);
+      });
 
-  Future<bool> removeShoppingItem(int id) async {
-    if (offline) {
-      error = 'Nessuna connessione. Modifica non salvata.';
-      notifyListeners();
-      return false;
-    }
-    final ok = await run(() async {
-      shopping = await api.removeShoppingItem(id);
-    });
-    if (!ok && offline) {
-      error = 'Nessuna connessione. Modifica non salvata.';
-      return false;
-    }
-    return ok;
-  }
+  Future<bool> removeShoppingItem(int id) => run(() async {
+        await api.removeShoppingItem(id);
+      });
 
-  Future<bool> buyShoppingItem(int id, num grams) async {
-    if (offline) {
-      error = 'Nessuna connessione. Modifica non salvata.';
-      notifyListeners();
-      return false;
-    }
-    final ok = await run(() async {
-      shopping = await api.buyShoppingItem(id, grams);
-    });
-    if (!ok && offline) {
-      error = 'Nessuna connessione. Modifica non salvata.';
-      return false;
-    }
-    return ok;
-  }
+  Future<bool> buyShoppingItem(int id, num grams) => run(() async {
+        await api.buyShoppingItem(id, grams);
+      });
 
   Future<void> saveBaseUrl(String value) async {
     baseUrl = value.trim();
