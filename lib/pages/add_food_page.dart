@@ -286,7 +286,7 @@ class _AddFoodPageState extends State<AddFoodPage> {
               ),
           ],
           const SizedBox(height: 20),
-          Text('2. Quanto ne hai', style: theme.textTheme.titleMedium),
+          Text('2. Quanto ne hai comprato', style: theme.textTheme.titleMedium),
           const SizedBox(height: 8),
           SegmentedButton<String>(
             showSelectedIcon: false,
