@@ -3,6 +3,9 @@ import 'package:flutter/material.dart';
 import 'pages/diary_page.dart';
 import 'pages/home_page.dart';
 import 'pages/lock_page.dart';
+import 'pages/recipes_page.dart';
+import 'pages/stats_page.dart';
+import 'pages/weekly_menu_page.dart';
 import 'pages/pantry_page.dart';
 import 'pages/settings_page.dart';
 import 'pages/shopping_page.dart';
@@ -120,6 +123,22 @@ class _ShellState extends State<Shell> {
       ),
       body: Column(
         children: [
+          if (state.offline)
+            Material(
+              color: Colors.orange,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                child: Row(
+                  children: [
+                    const Icon(Icons.cloud_off, color: Colors.white, size: 20),
+                    const SizedBox(width: 8),
+                    const Expanded(
+                      child: Text('Offline: dati in cache. Le modifiche verranno sincronizzate al ritorno della rete.', style: TextStyle(color: Colors.white, fontSize: 13)),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           if (state.error != null) ErrorBar(message: state.error!, onClose: state.clearError),
           Expanded(
             child: Center(

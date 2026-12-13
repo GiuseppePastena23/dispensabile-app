@@ -184,6 +184,28 @@ class Api {
 
   // Dispensa.
   Future<List<dynamic>> foods() => getList('/api/foods');
+
+  // Backup: scarica il database.
+  Future<List<int>> backup() async {
+    final request = http.Request('GET', _uri('/api/backup'));
+    if (access != null) request.headers['Authorization'] = 'Bearer $access';
+    final response = await http.Response.fromStream(
+      await _client.send(request).timeout(const Duration(seconds: 60)),
+    );
+    if (response.statusCode >= 400) throw ApiException('Errore ${response.statusCode}');
+    return response.bodyBytes;
+  }
+
+  // Ricette.
+  Future<List<dynamic>> recipes() => getList('/api/recipes');
+  Future<Map<String, dynamic>> recipe(int id) => getMap('/api/recipes/$id');
+  Future<Map<String, dynamic>> createRecipe(Map<String, dynamic> payload) => postMap('/api/recipes', payload);
+  Future<Map<String, dynamic>> updateRecipe(int id, Map<String, dynamic> payload) => patchMap('/api/recipes/$id', payload);
+  Future<void> deleteRecipe(int id) => delete('/api/recipes/$id');
+  Future<Map<String, dynamic>> cookRecipe(int id) => postMap('/api/recipes/$id/cook', null);
+
+  // Statistiche settimanali.
+  Future<Map<String, dynamic>> weekStats(String? to) => getMap('/api/stats/week', query: to == null ? null : {'to': to});
   Future<Map<String, dynamic>> addFood(Map<String, dynamic> payload) => postMap('/api/foods', payload);
   Future<Map<String, dynamic>> updateStock(int id, num grams) =>
       patchMap('/api/foods/$id/stock', {'grams': grams});

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -27,6 +29,8 @@ class AppState extends ChangeNotifier {
   Map<String, dynamic> menu = <String, dynamic>{};
   Map<String, dynamic> breakfast = <String, dynamic>{};
   List<dynamic> foods = <dynamic>[];
+  bool offline = false;
+  final List<Map<String, dynamic>> _pendingActions = <Map<String, dynamic>>[];
 
   int accentIndex = 0;
   int secondaryIndex = 0;
@@ -136,10 +140,76 @@ class AppState extends ChangeNotifier {
       menu = results[4] as Map<String, dynamic>;
       breakfast = results[5] as Map<String, dynamic>;
       error = null;
+      offline = false;
+      // Cache data for offline use.
+      await _cacheData();
+      // Replay pending actions.
+      await _syncPending();
     } on ApiException catch (exception) {
+      offline = true;
       handle(exception);
+      await _loadCache();
     }
     notifyListeners();
+  }
+
+  Future<void> _cacheData() async {
+    try {
+      await prefs.setString('cache_diary', jsonEncode(diary));
+      await prefs.setString('cache_foods', jsonEncode(foods));
+      await prefs.setString('cache_shopping', jsonEncode(shopping));
+      await prefs.setString('cache_health', jsonEncode(health));
+      await prefs.setString('cache_menu', jsonEncode(menu));
+      await prefs.setString('cache_breakfast', jsonEncode(breakfast));
+      await prefs.setString('cache_day', day);
+    } catch (_) {}
+  }
+
+  Future<void> _loadCache() async {
+    try {
+      final cachedDay = prefs.getString('cache_day');
+      if (cachedDay != null) day = cachedDay;
+      final d = prefs.getString('cache_diary');
+      if (d != null) diary = jsonDecode(d) as Map<String, dynamic>;
+      final f = prefs.getString('cache_foods');
+      if (f != null) foods = jsonDecode(f) as List<dynamic>;
+      final s = prefs.getString('cache_shopping');
+      if (s != null) shopping = jsonDecode(s) as Map<String, dynamic>;
+      final h = prefs.getString('cache_health');
+      if (h != null) health = jsonDecode(h) as Map<String, dynamic>;
+      final m = prefs.getString('cache_menu');
+      if (m != null) menu = jsonDecode(m) as Map<String, dynamic>;
+      final b = prefs.getString('cache_breakfast');
+      if (b != null) breakfast = jsonDecode(b) as Map<String, dynamic>;
+    } catch (_) {}
+  }
+
+  Future<void> _syncPending() async {
+    if (_pendingActions.isEmpty) return;
+    final toSync = List<Map<String, dynamic>>.from(_pendingActions);
+    _pendingActions.clear();
+    for (final action in toSync) {
+      try {
+        // Replay is best-effort; ignore failures.
+        await _replayAction(action);
+      } catch (_) {
+        _pendingActions.add(action);
+      }
+    }
+  }
+
+  Future<void> _replayAction(Map<String, dynamic> action) async {
+    final type = action['type'] as String?;
+    switch (type) {
+      case 'addWater':
+        await api.addWater(action['day'] as String, action['ml'] as num);
+        break;
+      case 'addShoppingItem':
+        await api.addShoppingItem(action['name'] as String);
+        break;
+      default:
+        break;
+    }
   }
 
   Future<bool> run(Future<void> Function() action) async {

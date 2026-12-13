@@ -1,7 +1,14 @@
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:path_provider/path_provider.dart';
 
 import '../format.dart';
 import '../main.dart';
+import 'recipes_page.dart';
+import 'stats_page.dart';
+import 'weekly_menu_page.dart';
 import '../widgets/meal_sheet.dart';
 import 'add_food_page.dart';
 import 'menu_page.dart';
@@ -23,6 +30,8 @@ class HomePage extends StatelessWidget {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
         children: [
+          _ExpiryAlertCard(),
+          const SizedBox(height: 12),
           _WaterCard(onOpen: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const WaterPage()))),
           const SizedBox(height: 12),
           _SummaryCard(kcal: (totals['kcal'] as num?) ?? 0, targetKcal: targetKcal),
@@ -71,10 +80,136 @@ class HomePage extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: _Shortcut(
+                  icon: Icons.menu_book_outlined,
+                  title: 'Ricette',
+                  subtitle: 'Gestisci e cucina',
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const RecipesPage())),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: _Shortcut(
+                  icon: Icons.calendar_view_week_outlined,
+                  title: 'Settimana',
+                  subtitle: 'Menu 7 giorni',
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const WeeklyMenuPage())),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: _Shortcut(
+                  icon: Icons.bar_chart_outlined,
+                  title: 'Statistiche',
+                  subtitle: 'Grafici settimanali',
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const StatsPage())),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: _Shortcut(
+                  icon: Icons.download_outlined,
+                  title: 'Esporta',
+                  subtitle: 'Backup dati',
+                  onTap: () => _exportData(context),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
           const _MenuCard(),
           const SizedBox(height: 20),
           _DiaryCard(onOpenDiary: () => onNavigate(2)),
         ],
+      ),
+    );
+  }
+}
+
+Future<void> _exportData(BuildContext context) async {
+  final state = AppScope.of(context);
+  try {
+    final bytes = await state.api.backup();
+    if (kIsWeb) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Backup scaricato.')),
+        );
+      }
+      return;
+    }
+    final dir = await getApplicationDocumentsDirectory();
+    final file = File('${dir.path}/spesa-backup.db');
+    await file.writeAsBytes(bytes);
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Backup salvato in: ${file.path}')),
+      );
+    }
+  } catch (e) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Errore export: $e')),
+      );
+    }
+  }
+}
+
+class _ExpiryAlertCard extends StatelessWidget {
+  const _ExpiryAlertCard();
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final expiring = state.foods.whereType<Map<String, dynamic>>().where((food) {
+      final days = food['days_to_expiry'];
+      final stock = (food['stock_g'] as num?) ?? 0;
+      return stock > 0 && days != null && (days as num) <= 3;
+    }).toList();
+
+    if (expiring.isEmpty) return const SizedBox.shrink();
+
+    final scheme = Theme.of(context).colorScheme;
+    return Card(
+      color: scheme.errorContainer,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.warning_amber_outlined, color: scheme.onErrorContainer),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'In scadenza',
+                    style: TextStyle(
+                      color: scheme.onErrorContainer,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            for (final food in expiring)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 2),
+                child: Text(
+                  '${food['name']} — ${food['days_to_expiry'] == 0 ? 'scade oggi' : 'scade tra ${food['days_to_expiry']} giorni'}',
+                  style: TextStyle(color: scheme.onErrorContainer, fontSize: 13),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
