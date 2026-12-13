@@ -81,6 +81,7 @@ class AppState extends ChangeNotifier {
     api.access = prefs.getString('access');
     api.refresh = prefs.getString('refresh');
     api.onTokens = _saveTokens;
+    await _loadPending();
     await checkAuth();
   }
 
@@ -190,33 +191,94 @@ class AppState extends ChangeNotifier {
     } catch (_) {}
   }
 
+  Future<void> _savePending() async {
+    try {
+      await prefs.setString('pending_actions', jsonEncode(_pendingActions));
+    } catch (_) {}
+  }
+
+  Future<void> _loadPending() async {
+    try {
+      final raw = prefs.getString('pending_actions');
+      if (raw != null) {
+        final list = jsonDecode(raw) as List<dynamic>;
+        _pendingActions.clear();
+        _pendingActions.addAll(list.whereType<Map<String, dynamic>>());
+      }
+    } catch (_) {}
+  }
+
   Future<void> _syncPending() async {
     if (_pendingActions.isEmpty) return;
     final toSync = List<Map<String, dynamic>>.from(_pendingActions);
     _pendingActions.clear();
     for (final action in toSync) {
       try {
-        // Replay is best-effort; ignore failures.
         await _replayAction(action);
       } catch (_) {
         _pendingActions.add(action);
       }
     }
+    await _savePending();
   }
 
   Future<void> _replayAction(Map<String, dynamic> action) async {
-    final run = action['run'];
-    if (run is Future<void> Function()) {
-      await run();
-      return;
-    }
     final type = action['type'] as String?;
     switch (type) {
       case 'addWater':
-        await api.addWater(action['day'] as String, action['ml'] as num);
+        health['water'] = await api.addWater(action['day'] as String, action['ml'] as num);
+        break;
+      case 'removeWater':
+        health['water'] = await api.removeWater(action['id'] as int);
+        break;
+      case 'addMeal': {
+        diary = await api.addDiary({
+          'day': action['day'],
+          'meal': action['meal'],
+          'foodId': ?action['foodId'],
+          'recipeId': ?action['recipeId'],
+          'grams': action['grams'],
+        });
+        break;
+      }
+      case 'removeMeal':
+        diary = await api.deleteDiary(action['id'] as int);
+        break;
+      case 'addFood':
+        await api.addFood(action['payload'] as Map<String, dynamic>);
+        break;
+      case 'setStock':
+        await api.updateStock(action['id'] as int, action['grams'] as num);
+        break;
+      case 'addStock':
+        await api.addStock(action['foodId'] as int, action['payload'] as Map<String, dynamic>);
+        break;
+      case 'deleteFood':
+        await api.deleteFood(action['id'] as int);
         break;
       case 'addShoppingItem':
-        await api.addShoppingItem(action['name'] as String);
+        shopping = await api.addShoppingItem(action['name'] as String);
+        break;
+      case 'addShoppingFood':
+        shopping = await api.addShoppingFood(action['foodId'] as int);
+        break;
+      case 'removeShoppingItem':
+        shopping = await api.removeShoppingItem(action['id'] as int);
+        break;
+      case 'buyShoppingItem':
+        shopping = await api.buyShoppingItem(action['id'] as int, action['grams'] as num);
+        break;
+      case 'setBreakfastActive':
+        breakfast = await api.setBreakfastActive(action['active'] as bool);
+        break;
+      case 'addBreakfastItem':
+        breakfast = await api.addBreakfastItem(foodId: action['foodId'] as int?, recipeId: action['recipeId'] as int?, grams: action['grams'] as num);
+        break;
+      case 'removeBreakfastItem':
+        breakfast = await api.removeBreakfastItem(action['id'] as int);
+        break;
+      case 'applyMenu':
+        diary = await api.applyMenu(action['day'] as String, action['meal'] as String);
         break;
       default:
         break;
@@ -300,37 +362,37 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> addWater(num ml) async {
-    Future<void> action() async {
-      health['water'] = await api.addWater(day, ml);
-    }
+    final payload = <String, dynamic>{'type': 'addWater', 'day': day, 'ml': ml};
     if (offline) {
-      _pendingActions.add(<String, dynamic>{'type': 'addWater', 'run': action});
+      _pendingActions.add(payload);
+      await _savePending();
       return;
     }
     try {
-      await action();
+      health['water'] = await api.addWater(day, ml);
       notifyListeners();
     } on ApiException {
       offline = true;
-      _pendingActions.add(<String, dynamic>{'type': 'addWater', 'run': action});
+      _pendingActions.add(payload);
+      await _savePending();
       notifyListeners();
     }
   }
 
   Future<void> removeWater(int id) async {
-    Future<void> action() async {
-      health['water'] = await api.removeWater(id);
-    }
+    final payload = <String, dynamic>{'type': 'removeWater', 'id': id};
     if (offline) {
-      _pendingActions.add(<String, dynamic>{'type': 'removeWater', 'run': action});
+      _pendingActions.add(payload);
+      await _savePending();
       return;
     }
     try {
-      await action();
+      health['water'] = await api.removeWater(id);
       notifyListeners();
     } on ApiException {
       offline = true;
-      _pendingActions.add(<String, dynamic>{'type': 'removeWater', 'run': action});
+      _pendingActions.add(payload);
+      await _savePending();
       notifyListeners();
     }
   }
@@ -354,71 +416,92 @@ class AppState extends ChangeNotifier {
       });
 
   Future<bool> addFood(Map<String, dynamic> payload) async {
-    Future<void> action() async {
-      await api.addFood(payload);
-    }
+    final item = <String, dynamic>{'type': 'addFood', 'payload': payload};
     if (offline) {
-      _pendingActions.add(<String, dynamic>{'type': 'addFood', 'run': action});
+      _pendingActions.add(item);
+      await _savePending();
       return true;
     }
-    final ok = await run(action);
+    final ok = await run(() async {
+      await api.addFood(payload);
+    });
     if (!ok && offline) {
-      _pendingActions.add(<String, dynamic>{'type': 'addFood', 'run': action});
+      _pendingActions.add(item);
+      await _savePending();
       return true;
     }
     return ok;
   }
 
   Future<bool> setStock(int id, num grams) async {
-    Future<void> action() async {
-      await api.updateStock(id, grams);
-    }
+    final item = <String, dynamic>{'type': 'setStock', 'id': id, 'grams': grams};
     if (offline) {
-      _pendingActions.add(<String, dynamic>{'type': 'setStock', 'run': action});
+      _pendingActions.add(item);
+      await _savePending();
       return true;
     }
-    final ok = await run(action);
+    final ok = await run(() async {
+      await api.updateStock(id, grams);
+    });
     if (!ok && offline) {
-      _pendingActions.add(<String, dynamic>{'type': 'setStock', 'run': action});
+      _pendingActions.add(item);
+      await _savePending();
       return true;
     }
     return ok;
   }
 
   Future<bool> addStock(int foodId, Map<String, dynamic> payload) async {
-    Future<void> action() async {
-      await api.addStock(foodId, payload);
-    }
+    final item = <String, dynamic>{'type': 'addStock', 'foodId': foodId, 'payload': payload};
     if (offline) {
-      _pendingActions.add(<String, dynamic>{'type': 'addStock', 'run': action});
+      _pendingActions.add(item);
+      await _savePending();
       return true;
     }
-    final ok = await run(action);
+    final ok = await run(() async {
+      await api.addStock(foodId, payload);
+    });
     if (!ok && offline) {
-      _pendingActions.add(<String, dynamic>{'type': 'addStock', 'run': action});
+      _pendingActions.add(item);
+      await _savePending();
       return true;
     }
     return ok;
   }
 
   Future<bool> deleteFood(int id) async {
-    Future<void> action() async {
-      await api.deleteFood(id);
-    }
+    final item = <String, dynamic>{'type': 'deleteFood', 'id': id};
     if (offline) {
-      _pendingActions.add(<String, dynamic>{'type': 'deleteFood', 'run': action});
+      _pendingActions.add(item);
+      await _savePending();
       return true;
     }
-    final ok = await run(action);
+    final ok = await run(() async {
+      await api.deleteFood(id);
+    });
     if (!ok && offline) {
-      _pendingActions.add(<String, dynamic>{'type': 'deleteFood', 'run': action});
+      _pendingActions.add(item);
+      await _savePending();
       return true;
     }
     return ok;
   }
 
   Future<bool> addMeal({required String meal, int? foodId, int? recipeId, required num grams}) async {
-    Future<void> action() async {
+    final payload = <String, dynamic>{
+      'type': 'addMeal',
+      'day': day,
+      'meal': meal,
+      'foodId': foodId,
+      'recipeId': recipeId,
+      'grams': grams,
+    };
+    if (offline) {
+      _pendingActions.add(payload);
+      await _savePending();
+      return true;
+    }
+    final ok = await run(() async {
       diary = await api.addDiary({
         'day': day,
         'meal': meal,
@@ -426,30 +509,28 @@ class AppState extends ChangeNotifier {
         'recipeId': ?recipeId,
         'grams': grams,
       });
-    }
-    if (offline) {
-      _pendingActions.add(<String, dynamic>{'type': 'addMeal', 'run': action});
-      return true;
-    }
-    final ok = await run(action);
+    });
     if (!ok && offline) {
-      _pendingActions.add(<String, dynamic>{'type': 'addMeal', 'run': action});
+      _pendingActions.add(payload);
+      await _savePending();
       return true;
     }
     return ok;
   }
 
   Future<bool> removeMeal(int id) async {
-    Future<void> action() async {
-      diary = await api.deleteDiary(id);
-    }
+    final payload = <String, dynamic>{'type': 'removeMeal', 'id': id};
     if (offline) {
-      _pendingActions.add(<String, dynamic>{'type': 'removeMeal', 'run': action});
+      _pendingActions.add(payload);
+      await _savePending();
       return true;
     }
-    final ok = await run(action);
+    final ok = await run(() async {
+      diary = await api.deleteDiary(id);
+    });
     if (!ok && offline) {
-      _pendingActions.add(<String, dynamic>{'type': 'removeMeal', 'run': action});
+      _pendingActions.add(payload);
+      await _savePending();
       return true;
     }
     return ok;
@@ -464,16 +545,18 @@ class AppState extends ChangeNotifier {
       });
 
   Future<bool> applyMenu(String meal) async {
-    Future<void> action() async {
-      diary = await api.applyMenu(day, meal);
-    }
+    final item = <String, dynamic>{'type': 'applyMenu', 'day': day, 'meal': meal};
     if (offline) {
-      _pendingActions.add(<String, dynamic>{'type': 'applyMenu', 'run': action});
+      _pendingActions.add(item);
+      await _savePending();
       return true;
     }
-    final ok = await run(action);
+    final ok = await run(() async {
+      diary = await api.applyMenu(day, meal);
+    });
     if (!ok && offline) {
-      _pendingActions.add(<String, dynamic>{'type': 'applyMenu', 'run': action});
+      _pendingActions.add(item);
+      await _savePending();
       return true;
     }
     return ok;
@@ -485,112 +568,126 @@ class AppState extends ChangeNotifier {
       });
 
   Future<bool> setBreakfastActive(bool active) async {
-    Future<void> action() async {
-      breakfast = await api.setBreakfastActive(active);
-    }
+    final item = <String, dynamic>{'type': 'setBreakfastActive', 'active': active};
     if (offline) {
-      _pendingActions.add(<String, dynamic>{'type': 'setBreakfastActive', 'run': action});
+      _pendingActions.add(item);
+      await _savePending();
       return true;
     }
-    final ok = await run(action);
+    final ok = await run(() async {
+      breakfast = await api.setBreakfastActive(active);
+    });
     if (!ok && offline) {
-      _pendingActions.add(<String, dynamic>{'type': 'setBreakfastActive', 'run': action});
+      _pendingActions.add(item);
+      await _savePending();
       return true;
     }
     return ok;
   }
 
   Future<bool> addBreakfastItem({int? foodId, int? recipeId, required num grams}) async {
-    Future<void> action() async {
-      breakfast = await api.addBreakfastItem(foodId: foodId, recipeId: recipeId, grams: grams);
-    }
+    final item = <String, dynamic>{'type': 'addBreakfastItem', 'foodId': foodId, 'recipeId': recipeId, 'grams': grams};
     if (offline) {
-      _pendingActions.add(<String, dynamic>{'type': 'addBreakfastItem', 'run': action});
+      _pendingActions.add(item);
+      await _savePending();
       return true;
     }
-    final ok = await run(action);
+    final ok = await run(() async {
+      breakfast = await api.addBreakfastItem(foodId: foodId, recipeId: recipeId, grams: grams);
+    });
     if (!ok && offline) {
-      _pendingActions.add(<String, dynamic>{'type': 'addBreakfastItem', 'run': action});
+      _pendingActions.add(item);
+      await _savePending();
       return true;
     }
     return ok;
   }
 
   Future<bool> removeBreakfastItem(int id) async {
-    Future<void> action() async {
-      breakfast = await api.removeBreakfastItem(id);
-    }
+    final item = <String, dynamic>{'type': 'removeBreakfastItem', 'id': id};
     if (offline) {
-      _pendingActions.add(<String, dynamic>{'type': 'removeBreakfastItem', 'run': action});
+      _pendingActions.add(item);
+      await _savePending();
       return true;
     }
-    final ok = await run(action);
+    final ok = await run(() async {
+      breakfast = await api.removeBreakfastItem(id);
+    });
     if (!ok && offline) {
-      _pendingActions.add(<String, dynamic>{'type': 'removeBreakfastItem', 'run': action});
+      _pendingActions.add(item);
+      await _savePending();
       return true;
     }
     return ok;
   }
 
   Future<bool> addShoppingItem(String name) async {
-    Future<void> action() async {
-      shopping = await api.addShoppingItem(name);
-    }
+    final item = <String, dynamic>{'type': 'addShoppingItem', 'name': name};
     if (offline) {
-      _pendingActions.add(<String, dynamic>{'type': 'addShoppingItem', 'run': action});
+      _pendingActions.add(item);
+      await _savePending();
       return true;
     }
-    final ok = await run(action);
+    final ok = await run(() async {
+      shopping = await api.addShoppingItem(name);
+    });
     if (!ok && offline) {
-      _pendingActions.add(<String, dynamic>{'type': 'addShoppingItem', 'run': action});
+      _pendingActions.add(item);
+      await _savePending();
       return true;
     }
     return ok;
   }
 
   Future<bool> addShoppingFood(int foodId) async {
-    Future<void> action() async {
-      shopping = await api.addShoppingFood(foodId);
-    }
+    final item = <String, dynamic>{'type': 'addShoppingFood', 'foodId': foodId};
     if (offline) {
-      _pendingActions.add(<String, dynamic>{'type': 'addShoppingFood', 'run': action});
+      _pendingActions.add(item);
+      await _savePending();
       return true;
     }
-    final ok = await run(action);
+    final ok = await run(() async {
+      shopping = await api.addShoppingFood(foodId);
+    });
     if (!ok && offline) {
-      _pendingActions.add(<String, dynamic>{'type': 'addShoppingFood', 'run': action});
+      _pendingActions.add(item);
+      await _savePending();
       return true;
     }
     return ok;
   }
 
   Future<bool> removeShoppingItem(int id) async {
-    Future<void> action() async {
-      shopping = await api.removeShoppingItem(id);
-    }
+    final item = <String, dynamic>{'type': 'removeShoppingItem', 'id': id};
     if (offline) {
-      _pendingActions.add(<String, dynamic>{'type': 'removeShoppingItem', 'run': action});
+      _pendingActions.add(item);
+      await _savePending();
       return true;
     }
-    final ok = await run(action);
+    final ok = await run(() async {
+      shopping = await api.removeShoppingItem(id);
+    });
     if (!ok && offline) {
-      _pendingActions.add(<String, dynamic>{'type': 'removeShoppingItem', 'run': action});
+      _pendingActions.add(item);
+      await _savePending();
       return true;
     }
     return ok;
   }
 
   Future<bool> buyShoppingItem(int id, num grams) async {
-    Future<void> action() async {
-      shopping = await api.buyShoppingItem(id, grams);
-    }
+    final item = <String, dynamic>{'type': 'buyShoppingItem', 'id': id, 'grams': grams};
     if (offline) {
-      _pendingActions.add(<String, dynamic>{'type': 'buyShoppingItem', 'run': action});
+      _pendingActions.add(item);
+      await _savePending();
       return true;
     }
-    final ok = await run(action);
+    final ok = await run(() async {
+      shopping = await api.buyShoppingItem(id, grams);
+    });
     if (!ok && offline) {
-      _pendingActions.add(<String, dynamic>{'type': 'buyShoppingItem', 'run': action});
+      _pendingActions.add(item);
+      await _savePending();
       return true;
     }
     return ok;
