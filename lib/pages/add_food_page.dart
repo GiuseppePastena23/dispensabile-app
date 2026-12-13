@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../api.dart';
@@ -139,6 +141,37 @@ class _AddFoodPageState extends State<AddFoodPage> {
     }
     advanced = true;
     setState(() => info = 'Valori copiati. Controllali e salva.');
+  }
+
+  Future<void> readLabel() async {
+    if (kIsWeb) {
+      setState(() => info = 'La lettura etichetta non è disponibile sul web.');
+      return;
+    }
+    final picker = ImagePicker();
+    final file = await picker.pickImage(source: ImageSource.camera);
+    if (file == null) return;
+    setState(() {
+      busy = true;
+      info = 'Leggo l\'etichetta…';
+    });
+    try {
+      final input = InputImage.fromFilePath(file.path);
+      final recognizer = TextRecognizer();
+      final result = await recognizer.processImage(input);
+      await recognizer.close();
+      final lines = result.text.split('\n').map((l) => l.trim()).where((l) => l.isNotEmpty).toList();
+      if (lines.isNotEmpty) {
+        name.text = lines.first;
+        setState(() => info = 'Testo riconosciuto. Controlla e completa i valori.');
+      } else {
+        setState(() => info = 'Nessun testo riconosciuto.');
+      }
+    } catch (e) {
+      setState(() => error = 'Errore lettura etichetta.');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
   }
 
   Future<void> scanBarcode() async {
@@ -319,6 +352,12 @@ class _AddFoodPageState extends State<AddFoodPage> {
                   onPressed: busy ? null : scanBarcode,
                   icon: const Icon(Icons.qr_code_scanner),
                   tooltip: 'Scansiona barcode',
+                ),
+              if (!kIsWeb)
+                IconButton(
+                  onPressed: busy ? null : readLabel,
+                  icon: const Icon(Icons.document_scanner_outlined),
+                  tooltip: 'Leggi etichetta',
                 ),
               OutlinedButton(
                 onPressed: busy ? null : lookup,
