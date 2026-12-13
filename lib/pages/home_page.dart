@@ -102,28 +102,6 @@ class HomePage extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: _Shortcut(
-                  icon: Icons.bar_chart_outlined,
-                  title: 'Statistiche',
-                  subtitle: 'Grafici settimanali',
-                  onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const StatsPage())),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: _Shortcut(
-                  icon: Icons.download_outlined,
-                  title: 'Esporta',
-                  subtitle: 'Backup dati',
-                  onTap: () => _exportData(context),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
           const _MenuCard(),
           const SizedBox(height: 20),
           _DiaryCard(onOpenDiary: () => onNavigate(2)),

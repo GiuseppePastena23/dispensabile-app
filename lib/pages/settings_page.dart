@@ -1,8 +1,14 @@
 import 'package:flutter/material.dart';
 
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:path_provider/path_provider.dart';
+
 import '../format.dart';
 import '../main.dart';
 import '../theme.dart';
+import 'stats_page.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
@@ -42,6 +48,35 @@ class _SettingsPageState extends State<SettingsPage> {
     carbs.dispose();
     fat.dispose();
     super.dispose();
+  }
+
+  Future<void> _exportData(BuildContext context) async {
+    final state = AppScope.of(context);
+    try {
+      final bytes = await state.api.backup();
+      if (kIsWeb) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Backup scaricato.')),
+          );
+        }
+        return;
+      }
+      final dir = await getApplicationDocumentsDirectory();
+      final file = File('${dir.path}/spesa-backup.db');
+      await file.writeAsBytes(bytes);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Backup salvato in: ${file.path}')),
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Errore export: $e')),
+        );
+      }
+    }
   }
 
   /// Obiettivo della giornata: serve al menu e alle barre di riepilogo.
@@ -214,6 +249,32 @@ class _SettingsPageState extends State<SettingsPage> {
                   FilledButton(onPressed: _saveTarget, child: const Text('Salva obiettivo')),
                 ],
               ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Text('Dati', style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 8),
+          Card(
+            child: Column(
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.bar_chart_outlined),
+                  title: const Text('Statistiche'),
+                  subtitle: const Text('Grafici settimanali'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const StatsPage()),
+                  ),
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.download_outlined),
+                  title: const Text('Esporta backup'),
+                  subtitle: const Text('Scarica il database'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => _exportData(context),
+                ),
+              ],
             ),
           ),
           const SizedBox(height: 16),
