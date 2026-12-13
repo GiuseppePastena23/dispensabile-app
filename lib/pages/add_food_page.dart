@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../api.dart';
 import '../format.dart';
@@ -21,6 +23,7 @@ class _AddFoodPageState extends State<AddFoodPage> {
   final carbs = TextEditingController();
   final fat = TextEditingController();
   final salt = TextEditingController();
+  final searchName = TextEditingController();
 
   String unit = 'g';
   DateTime? expiry;
@@ -29,10 +32,12 @@ class _AddFoodPageState extends State<AddFoodPage> {
   bool busy = false;
   bool advanced = false;
   final selectedTags = <String>{};
+  List<Map<String, dynamic>> searchResults = <Map<String, dynamic>>[];
+  bool searching = false;
 
   @override
   void dispose() {
-    for (final controller in [name, barcode, amount, pieceWeight, kcal, protein, carbs, fat, salt]) {
+    for (final controller in [name, barcode, amount, pieceWeight, kcal, protein, carbs, fat, salt, searchName]) {
       controller.dispose();
     }
     super.dispose();
@@ -87,6 +92,68 @@ class _AddFoodPageState extends State<AddFoodPage> {
     }
   }
 
+  Future<void> searchByName() async {
+    final term = searchName.text.trim();
+    if (term.length < 3) {
+      setState(() => error = 'Scrivi almeno 3 lettere.');
+      return;
+    }
+    final state = AppScope.of(context);
+    setState(() {
+      searching = true;
+      error = null;
+      info = 'Cerco su Open Food Facts…';
+      searchResults = <Map<String, dynamic>>[];
+    });
+    try {
+      final result = await state.api.offSearch(term);
+      final results = (result['results'] as List<dynamic>?) ?? <dynamic>[];
+      setState(() {
+        searchResults = results.whereType<Map<String, dynamic>>().toList();
+        if (searchResults.isEmpty) {
+          info = 'Nessun risultato trovato.';
+        } else {
+          info = '${searchResults.length} risultati trovati.';
+        }
+      });
+    } on ApiException catch (exception) {
+      setState(() => error = exception.message);
+    } finally {
+      if (mounted) setState(() => searching = false);
+    }
+  }
+
+  void applyResult(Map<String, dynamic> result) {
+    name.text = '${result['name'] ?? ''}';
+    barcode.text = '${result['barcode'] ?? ''}';
+    final per100 = (result['per100g'] as Map<String, dynamic>?) ?? <String, dynamic>{};
+    kcal.text = per100['kcal']?.toString() ?? '';
+    protein.text = per100['protein']?.toString() ?? '';
+    carbs.text = per100['carbs']?.toString() ?? '';
+    fat.text = per100['fat']?.toString() ?? '';
+    salt.text = per100['salt']?.toString() ?? '';
+    final packageGrams = result['packageGrams'] as num?;
+    if (packageGrams != null && packageGrams > 0 && amount.text.isEmpty) {
+      amount.text = packageGrams.round().toString();
+    }
+    advanced = true;
+    setState(() => info = 'Valori copiati. Controllali e salva.');
+  }
+
+  Future<void> scanBarcode() async {
+    if (kIsWeb) {
+      setState(() => info = 'La scansione barcode non è disponibile sul web.');
+      return;
+    }
+    final code = await Navigator.of(context).push<String>(
+      MaterialPageRoute(builder: (_) => const _BarcodeScannerPage()),
+    );
+    if (code != null && code.isNotEmpty) {
+      barcode.text = code;
+      await lookup();
+    }
+  }
+
   Future<void> save() async {
     final state = AppScope.of(context);
     final title = name.text.trim();
@@ -127,7 +194,7 @@ class _AddFoodPageState extends State<AddFoodPage> {
       'tags': selectedTags.toList(),
       'purchase': {
         'grams': purchaseGrams.toString(),
-        'expiresOn': expiry == null ? null : expiry!.toIso8601String().substring(0, 10),
+        'expiresOn': expiry?.toIso8601String().substring(0, 10),
       },
     });
 
@@ -160,6 +227,7 @@ class _AddFoodPageState extends State<AddFoodPage> {
             decoration: const InputDecoration(labelText: 'Nome', hintText: 'Es. Yogurt greco'),
           ),
           const SizedBox(height: 12),
+          // Barcode row with scan button
           Row(
             children: [
               Expanded(
@@ -170,12 +238,53 @@ class _AddFoodPageState extends State<AddFoodPage> {
                 ),
               ),
               const SizedBox(width: 8),
+              if (!kIsWeb)
+                IconButton(
+                  onPressed: busy ? null : scanBarcode,
+                  icon: const Icon(Icons.qr_code_scanner),
+                  tooltip: 'Scansiona barcode',
+                ),
               OutlinedButton(
                 onPressed: busy ? null : lookup,
                 child: const Text('Cerca'),
               ),
             ],
           ),
+          const SizedBox(height: 16),
+          // Search by name on Open Food Facts
+          Text('Cerca per nome su Open Food Facts', style: theme.textTheme.titleMedium),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: searchName,
+                  textCapitalization: TextCapitalization.sentences,
+                  decoration: const InputDecoration(labelText: 'Nome prodotto', hintText: 'Es. Nutella'),
+                  onSubmitted: (_) => searchByName(),
+                ),
+              ),
+              const SizedBox(width: 8),
+              OutlinedButton(
+                onPressed: searching ? null : searchByName,
+                child: searching
+                    ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Text('Cerca'),
+              ),
+            ],
+          ),
+          if (searchResults.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            for (final result in searchResults)
+              Card(
+                child: ListTile(
+                  title: Text('${result['name'] ?? ''}'),
+                  subtitle: Text('${result['brand'] ?? ''} · ${result['per100g']?['kcal'] ?? '?'} kcal/100g'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => applyResult(result),
+                ),
+              ),
+          ],
           const SizedBox(height: 20),
           Text('2. Quanto ne hai', style: theme.textTheme.titleMedium),
           const SizedBox(height: 8),
@@ -306,6 +415,39 @@ class _AddFoodPageState extends State<AddFoodPage> {
                 : const Text('Salva in dispensa'),
           ),
         ],
+      ),
+    );
+  }
+}
+
+// Barcode scanner page using mobile_scanner.
+class _BarcodeScannerPage extends StatefulWidget {
+  const _BarcodeScannerPage();
+
+  @override
+  State<_BarcodeScannerPage> createState() => _BarcodeScannerPageState();
+}
+
+class _BarcodeScannerPageState extends State<_BarcodeScannerPage> {
+  bool _found = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Scansiona barcode')),
+      body: MobileScanner(
+        onDetect: (capture) {
+          if (_found) return;
+          final barcodes = capture.barcodes;
+          for (final barcode in barcodes) {
+            final value = barcode.rawValue;
+            if (value != null && value.isNotEmpty) {
+              _found = true;
+              Navigator.of(context).pop(value);
+              return;
+            }
+          }
+        },
       ),
     );
   }
