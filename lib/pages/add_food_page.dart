@@ -244,12 +244,53 @@ class _AddFoodPageState extends State<AddFoodPage> {
     }
   }
 
+  bool _hasData() {
+    return name.text.trim().isNotEmpty ||
+        barcode.text.trim().isNotEmpty ||
+        amount.text.trim().isNotEmpty ||
+        pieceWeight.text.trim().isNotEmpty ||
+        kcal.text.trim().isNotEmpty ||
+        protein.text.trim().isNotEmpty ||
+        carbs.text.trim().isNotEmpty ||
+        fat.text.trim().isNotEmpty ||
+        salt.text.trim().isNotEmpty ||
+        searchName.text.trim().isNotEmpty ||
+        searchResults.isNotEmpty ||
+        selectedTags.isNotEmpty ||
+        expiry != null ||
+        opened;
+  }
+
+  Future<bool> _confirmLeave() async {
+    if (!_hasData()) return true;
+    final leave = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Uscire senza salvare?'),
+        content: const Text('Hai inserito dei dati. Se esci ora li perdi.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('Resta')),
+          FilledButton(onPressed: () => Navigator.of(dialogContext).pop(true), child: const Text('Esci')),
+        ],
+      ),
+    );
+    return leave == true;
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
 
-    return Scaffold(
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, result) async {
+        if (didPop) return;
+        if (await _confirmLeave()) {
+          if (mounted) Navigator.of(context).pop();
+        }
+      },
+      child: Scaffold(
       appBar: AppBar(title: const Text('Nuovo prodotto')),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
@@ -480,6 +521,7 @@ class _AddFoodPageState extends State<AddFoodPage> {
                 : const Text('Salva in dispensa'),
           ),
         ],
+      ),
       ),
     );
   }
