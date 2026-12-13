@@ -248,6 +248,17 @@ class Api {
   Future<Map<String, dynamic>> applyBreakfast(String day) =>
       postMap('/api/breakfast/apply', {'day': day});
 
+  Future<List<dynamic>> templates() => getList('/api/templates');
+  Future<Map<String, dynamic>> template(String meal) => getMap('/api/templates/$meal');
+  Future<Map<String, dynamic>> setTemplateActive(String meal, bool active) =>
+      patchMap('/api/templates/$meal', {'active': active});
+  Future<Map<String, dynamic>> addTemplateItem(String meal, {int? foodId, int? recipeId, required num grams}) =>
+      postMap('/api/templates/$meal/items', {'foodId': ?foodId, 'recipeId': ?recipeId, 'grams': grams});
+  Future<void> removeTemplateItem(int id) async {
+    await delete('/api/templates/items/$id');
+  }
+  Future<Map<String, dynamic>> applyTemplates() => postMap('/api/templates/apply', {});
+
   // Diario.
   Future<Map<String, dynamic>> diary(String day) => getMap('/api/diary/$day');
   Future<Map<String, dynamic>> addDiary(Map<String, dynamic> payload) => postMap('/api/diary', payload);

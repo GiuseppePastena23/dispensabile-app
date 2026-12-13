@@ -9,6 +9,7 @@ import '../format.dart';
 import '../main.dart';
 import '../theme.dart';
 import 'stats_page.dart';
+import 'recurring_meals_page.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
@@ -264,6 +265,16 @@ class _SettingsPageState extends State<SettingsPage> {
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute(builder: (_) => const StatsPage()),
+                  ),
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.repeat),
+                  title: const Text('Pasti ricorrenti'),
+                  subtitle: const Text('Alimenti che si aggiungono da soli ogni giorno'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const RecurringMealsPage()),
                   ),
                 ),
                 const Divider(height: 1),
