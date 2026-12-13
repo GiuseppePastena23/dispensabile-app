@@ -2,7 +2,6 @@ import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 
 import '../api.dart';
-import '../format.dart';
 import '../main.dart';
 
 class StatsPage extends StatefulWidget {

@@ -146,7 +146,7 @@ class AppState extends ChangeNotifier {
       // Cache data for offline use.
       await _cacheData();
     } on ApiException catch (exception) {
-      offline = true;
+      if (exception.status != 401) offline = true;
       handle(exception);
       await _loadCache();
     }
@@ -204,6 +204,7 @@ class AppState extends ChangeNotifier {
       notifyListeners();
       return true;
     } on ApiException catch (exception) {
+      if (exception.status != 401) offline = true;
       busy = false;
       handle(exception);
       notifyListeners();
