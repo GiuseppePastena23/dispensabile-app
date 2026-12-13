@@ -98,6 +98,10 @@ class _ShellState extends State<Shell> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) => _checkNotifications());
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      await AppNotifications.scheduleDaily(1, 'Spesa', 'Controlla scorte e scadenze.', 8, 0);
+      await AppNotifications.scheduleDaily(2, 'Acqua', 'Ricordati di bere.', 15, 0);
+    });
   }
 
   Future<void> _checkNotifications() async {

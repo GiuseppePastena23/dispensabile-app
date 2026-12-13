@@ -1,4 +1,6 @@
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:timezone/data/latest.dart' as tzdata;
+import 'package:timezone/timezone.dart' as tz;
 
 class AppNotifications {
   static final _plugin = FlutterLocalNotificationsPlugin();
@@ -6,6 +8,7 @@ class AppNotifications {
 
   static Future<void> init() async {
     if (_ready) return;
+    tzdata.initializeTimeZones();
     const android = AndroidInitializationSettings('@mipmap/ic_launcher');
     const settings = InitializationSettings(android: android);
     await _plugin.initialize(settings);
@@ -18,12 +21,38 @@ class AppNotifications {
     await init();
     const details = NotificationDetails(
       android: AndroidNotificationDetails(
-        'spesa',
-        'Spesa',
+        'spesa', 'Spesa',
         importance: Importance.defaultImportance,
         priority: Priority.defaultPriority,
       ),
     );
     await _plugin.show(0, title, body, details);
+  }
+
+  static Future<void> scheduleDaily(int id, String title, String body, int hour, int minute) async {
+    await init();
+    const details = NotificationDetails(
+      android: AndroidNotificationDetails(
+        'spesa_daily', 'Spesa promemoria',
+        importance: Importance.defaultImportance,
+        priority: Priority.defaultPriority,
+      ),
+    );
+    final now = tz.TZDateTime.now(tz.local);
+    var scheduled = tz.TZDateTime(tz.local, now.year, now.month, now.day, hour, minute);
+    if (scheduled.isBefore(now)) {
+      scheduled = scheduled.add(const Duration(days: 1));
+    }
+    await _plugin.zonedSchedule(
+      id, title, body, scheduled, details,
+      androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+      uiLocalNotificationDateInterpretation: UILocalNotificationDateInterpretation.absoluteTime,
+      matchDateTimeComponents: DateTimeComponents.time,
+    );
+  }
+
+  static Future<void> cancel(int id) async {
+    await init();
+    await _plugin.cancel(id);
   }
 }
