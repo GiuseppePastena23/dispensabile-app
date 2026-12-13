@@ -219,6 +219,9 @@ class Api {
   Future<Map<String, dynamic>> updateTags(int id, List<String> tags) =>
       patchMap('/api/foods/$id', {'tags': tags});
 
+  Future<Map<String, dynamic>> updateFood(int id, Map<String, dynamic> payload) =>
+      patchMap('/api/foods/$id', payload);
+
   // Menu del giorno e colazione automatica.
   Future<Map<String, dynamic>> menu(String day) => getMap('/api/menu/$day');
   Future<Map<String, dynamic>> generateMenu(String day, String meal) =>

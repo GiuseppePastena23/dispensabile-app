@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../format.dart';
 import '../main.dart';
 import 'add_food_page.dart';
+import 'edit_food_page.dart';
 
 class PantryPage extends StatefulWidget {
   const PantryPage({super.key});
@@ -166,6 +167,17 @@ class _PantryPageState extends State<PantryPage> {
                 if (ok && sheetContext.mounted) Navigator.of(sheetContext).pop();
               },
               child: const Text('Salva la scorta'),
+            ),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: () {
+                Navigator.of(sheetContext).pop();
+                Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => EditFoodPage(foodId: food['id'] as int)),
+                );
+              },
+              icon: const Icon(Icons.edit_outlined),
+              label: const Text('Modifica dati (nome, barcode, valori)'),
             ),
             const SizedBox(height: 8),
             TextButton.icon(
