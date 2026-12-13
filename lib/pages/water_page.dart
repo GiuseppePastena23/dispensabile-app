@@ -45,6 +45,8 @@ class WaterPage extends StatelessWidget {
                     child: CircularProgressIndicator(
                       value: ratio(total, goal),
                       strokeWidth: 14,
+                      strokeCap: StrokeCap.round,
+                      trackGap: 4,
                       backgroundColor: scheme.surfaceContainerHighest,
                     ),
                   ),
