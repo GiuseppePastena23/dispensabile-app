@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'pages/diary_page.dart';
 import 'pages/home_page.dart';
@@ -9,6 +10,7 @@ import 'pages/weekly_menu_page.dart';
 import 'pages/pantry_page.dart';
 import 'pages/settings_page.dart';
 import 'pages/shopping_page.dart';
+import 'notifications.dart';
 import 'state.dart';
 import 'theme.dart';
 
@@ -91,6 +93,39 @@ class Shell extends StatefulWidget {
 
 class _ShellState extends State<Shell> {
   int index = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _checkNotifications());
+  }
+
+  Future<void> _checkNotifications() async {
+    final state = AppScope.of(context);
+    final prefs = await SharedPreferences.getInstance();
+    final today = DateTime.now().toIso8601String().substring(0, 10);
+    if (prefs.getString('lastNotify') == today) return;
+    final expiring = state.foods.whereType<Map<String, dynamic>>().where((f) {
+      final d = f['nearest_expiry']?.toString();
+      if (d == null) return false;
+      try {
+        return DateTime.parse(d).difference(DateTime.now()).inDays <= 3;
+      } catch (_) {
+        return false;
+      }
+    }).length;
+    final low = state.foods.whereType<Map<String, dynamic>>().where((f) {
+      final stock = (f['stock_g'] as num?) ?? 0;
+      final minStock = (f['min_stock'] as num?) ?? 0;
+      return minStock > 0 && stock <= minStock;
+    }).length;
+    if (expiring == 0 && low == 0) return;
+    await AppNotifications.show(
+      'Spesa',
+      'Hai $expiring prodotti in scadenza e $low con scorta bassa.',
+    );
+    await prefs.setString('lastNotify', today);
+  }
 
   static const titles = ['Oggi', 'Dispensa', 'Diario', 'Spesa'];
 
