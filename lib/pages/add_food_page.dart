@@ -26,6 +26,7 @@ class _AddFoodPageState extends State<AddFoodPage> {
   final searchName = TextEditingController();
 
   String unit = 'g';
+  bool opened = false;
   DateTime? expiry;
   String? info;
   String? error;
@@ -168,13 +169,22 @@ class _AddFoodPageState extends State<AddFoodPage> {
       return;
     }
 
-    final gramsPerPiece = piece;
-    if (unit == 'pz' && (gramsPerPiece == null || gramsPerPiece <= 0)) {
+    double? originalGrams;
+    if (opened) {
+      originalGrams = double.tryParse(pieceWeight.text.replaceAll(',', '.'));
+      if (originalGrams == null || originalGrams <= 0) {
+        setState(() => error = 'Scrivi la quantità originale.');
+        return;
+      }
+    }
+
+    final gramsPerPiece = opened ? null : piece;
+    if (!opened && unit == 'pz' && (gramsPerPiece == null || gramsPerPiece <= 0)) {
       setState(() => error = 'Scrivi quanto pesa un pezzo.');
       return;
     }
 
-    final purchaseGrams = unit == 'pz' ? quantity * gramsPerPiece! : quantity;
+    final purchaseGrams = opened ? quantity : (unit == 'pz' ? quantity * gramsPerPiece! : quantity);
 
     setState(() {
       busy = true;
@@ -194,6 +204,7 @@ class _AddFoodPageState extends State<AddFoodPage> {
       'tags': selectedTags.toList(),
       'purchase': {
         'grams': purchaseGrams.toString(),
+        'initialGrams': opened ? originalGrams.toString() : null,
         'expiresOn': expiry?.toIso8601String().substring(0, 10),
       },
     });
@@ -288,6 +299,14 @@ class _AddFoodPageState extends State<AddFoodPage> {
           const SizedBox(height: 20),
           Text('2. Quanto ne hai comprato', style: theme.textTheme.titleMedium),
           const SizedBox(height: 8),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Prodotto già aperto'),
+            subtitle: const Text('Hai già usato parte del contenuto'),
+            value: opened,
+            onChanged: (value) => setState(() => opened = value),
+          ),
+          const SizedBox(height: 8),
           SegmentedButton<String>(
             showSelectedIcon: false,
             segments: const [
@@ -299,29 +318,51 @@ class _AddFoodPageState extends State<AddFoodPage> {
             onSelectionChanged: (value) => setState(() => unit = value.first),
           ),
           const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: amount,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  decoration: InputDecoration(
-                    labelText: unit == 'pz' ? 'Pezzi comprati' : unit == 'ml' ? 'Millilitri' : 'Grammi',
+          if (opened) ...[
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: amount,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: const InputDecoration(labelText: 'Quanto ne resta'),
                   ),
                 ),
-              ),
-              if (unit == 'pz') ...[
                 const SizedBox(width: 12),
                 Expanded(
                   child: TextField(
                     controller: pieceWeight,
                     keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    decoration: const InputDecoration(labelText: 'Un pezzo pesa (g)'),
+                    decoration: const InputDecoration(labelText: 'Quantità originale'),
                   ),
                 ),
               ],
-            ],
-          ),
+            ),
+          ] else ...[
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: amount,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: InputDecoration(
+                      labelText: unit == 'pz' ? 'Pezzi comprati' : unit == 'ml' ? 'Millilitri' : 'Grammi',
+                    ),
+                  ),
+                ),
+                if (unit == 'pz') ...[
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: TextField(
+                      controller: pieceWeight,
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      decoration: const InputDecoration(labelText: 'Un pezzo pesa (g)'),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ],
           const SizedBox(height: 12),
           ListTile(
             contentPadding: const EdgeInsets.symmetric(horizontal: 4),
