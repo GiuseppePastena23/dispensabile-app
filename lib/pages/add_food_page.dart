@@ -176,6 +176,30 @@ class _AddFoodPageState extends State<AddFoodPage> {
         setState(() => error = 'Scrivi la quantità originale.');
         return;
       }
+      if (originalGrams < quantity) {
+        setState(() => error = 'La quantità originale deve essere maggiore o uguale a quella rimanente.');
+        return;
+      }
+    }
+
+    // Check for duplicate name
+    final existingNames = state.foods
+        .whereType<Map<String, dynamic>>()
+        .map((f) => '${f['name']}'.toLowerCase().trim())
+        .toSet();
+    if (existingNames.contains(title.toLowerCase().trim())) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Prodotto già esistente'),
+          content: Text('Esiste già un prodotto chiamato "$title". Vuoi crearne un altro comunque?'),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('Annulla')),
+            FilledButton(onPressed: () => Navigator.of(dialogContext).pop(true), child: const Text('Crea comunque')),
+          ],
+        ),
+      );
+      if (confirmed != true) return;
     }
 
     final gramsPerPiece = opened ? null : piece;
