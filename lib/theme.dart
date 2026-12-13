@@ -67,5 +67,10 @@ ThemeData buildAppTheme({
       height: 70,
       labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
     ),
+    progressIndicatorTheme: ProgressIndicatorThemeData(
+      color: scheme.primary,
+      circularTrackColor: scheme.surfaceContainerHighest,
+      linearTrackColor: scheme.surfaceContainerHighest,
+    ),
   );
 }
