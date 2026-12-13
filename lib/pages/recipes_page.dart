@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../api.dart';
 import '../format.dart';
 import '../main.dart';
+import 'recipe_edit_page.dart';
 
 class RecipesPage extends StatefulWidget {
   const RecipesPage({super.key});
@@ -40,37 +41,17 @@ class _RecipesPageState extends State<RecipesPage> {
   }
 
   Future<void> _create() async {
-    final nameCtrl = TextEditingController();
-    final yieldCtrl = TextEditingController(text: '100');
-    final result = await showDialog<Map<String, dynamic>>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Nuova ricetta'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Nome')),
-            const SizedBox(height: 8),
-            TextField(controller: yieldCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Resa (g)')),
-          ],
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Annulla')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, {'name': nameCtrl.text.trim(), 'yield': yieldCtrl.text.trim()}), child: const Text('Crea')),
-        ],
-      ),
+    final changed = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => const RecipeEditPage()),
     );
-    nameCtrl.dispose();
-    yieldCtrl.dispose();
-    if (result == null || (result['name'] as String).isEmpty) return;
+    if (changed == true) await _load();
+  }
 
-    final state = AppScope.of(context);
-    try {
-      await state.api.createRecipe({'name': result['name'], 'yieldG': double.tryParse(result['yield'] as String) ?? 100});
-      await _load();
-    } on ApiException catch (e) {
-      if (mounted) setState(() => error = e.message);
-    }
+  Future<void> _edit(Map<String, dynamic> recipe) async {
+    final changed = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => RecipeEditPage(recipe: recipe)),
+    );
+    if (changed == true) await _load();
   }
 
   Future<void> _cook(Map<String, dynamic> recipe) async {
@@ -144,6 +125,11 @@ class _RecipesPageState extends State<RecipesPage> {
                             trailing: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
+                                IconButton(
+                                  tooltip: 'Modifica',
+                                  icon: const Icon(Icons.edit_outlined),
+                                  onPressed: () => _edit(r),
+                                ),
                                 IconButton(
                                   tooltip: 'Cucina',
                                   icon: const Icon(Icons.restaurant),
