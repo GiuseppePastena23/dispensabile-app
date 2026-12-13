@@ -202,7 +202,7 @@ class Api {
   Future<Map<String, dynamic>> createRecipe(Map<String, dynamic> payload) => postMap('/api/recipes', payload);
   Future<Map<String, dynamic>> updateRecipe(int id, Map<String, dynamic> payload) => patchMap('/api/recipes/$id', payload);
   Future<void> deleteRecipe(int id) => delete('/api/recipes/$id');
-  Future<Map<String, dynamic>> cookRecipe(int id) => postMap('/api/recipes/$id/cook', null);
+  Future<Map<String, dynamic>> cookRecipe(int id, {num? grams}) => postMap('/api/recipes/$id/cook', grams == null ? null : {'grams': grams});
 
   // Statistiche settimanali.
   Future<Map<String, dynamic>> weekStats(String? to) => getMap('/api/stats/week', query: to == null ? null : {'to': to});

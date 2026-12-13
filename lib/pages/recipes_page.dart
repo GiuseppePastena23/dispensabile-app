@@ -56,12 +56,35 @@ class _RecipesPageState extends State<RecipesPage> {
 
   Future<void> _cook(Map<String, dynamic> recipe) async {
     final state = AppScope.of(context);
+    final yieldG = (recipe['yield_g'] as num?)?.toDouble() ?? 100.0;
+    final ctrl = TextEditingController(text: yieldG.toStringAsFixed(0));
+    final grams = await showDialog<double>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Cucina "${recipe['name']}"'),
+        content: TextField(
+          controller: ctrl,
+          autofocus: true,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          decoration: InputDecoration(labelText: 'Grammi da cucinare (resa ${yieldG.toStringAsFixed(0)} g)'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Annulla')),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, double.tryParse(ctrl.text.replaceAll(',', '.'))),
+            child: const Text('Cucina'),
+          ),
+        ],
+      ),
+    );
+    ctrl.dispose();
+    if (grams == null || grams <= 0) return;
     try {
-      await state.api.cookRecipe(recipe['id'] as int);
+      await state.api.cookRecipe(recipe['id'] as int, grams: grams);
       await state.refresh();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Ricetta "${recipe['name']}" cucinata. Ingredienti scalati.')),
+          SnackBar(content: Text('Ricetta "${recipe['name']}" cucinata (${grams.toStringAsFixed(0)} g). Ingredienti scalati.')),
         );
       }
     } on ApiException catch (e) {
