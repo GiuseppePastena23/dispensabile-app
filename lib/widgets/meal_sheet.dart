@@ -28,6 +28,7 @@ class _MealSheetState extends State<_MealSheet> {
   final search = TextEditingController();
   final grams = TextEditingController(text: '100');
   Map<String, dynamic>? selected;
+  bool selectedIsRecipe = false;
   bool saving = false;
   String? error;
 
@@ -48,9 +49,13 @@ class _MealSheetState extends State<_MealSheet> {
         .toList();
     final inPantry = foods.where((food) => (food['stock_g'] as num? ?? 0) > 0).toList();
     final archived = foods.where((food) => (food['stock_g'] as num? ?? 0) <= 0).toList();
+    final recipes = state.recipes
+        .whereType<Map<String, dynamic>>()
+        .where((r) => query.isEmpty || '${r['name']}'.toLowerCase().contains(query))
+        .toList();
 
     return DefaultTabController(
-      length: 2,
+      length: 3,
       child: Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
       child: SizedBox(
@@ -80,19 +85,20 @@ class _MealSheetState extends State<_MealSheet> {
               child: TextField(
                 controller: search,
                 decoration: const InputDecoration(
-                  hintText: 'Cerca un alimento nella dispensa',
+                  hintText: 'Cerca',
                   prefixIcon: Icon(Icons.search),
                 ),
                 onChanged: (_) => setState(() {}),
               ),
             ),
             const SizedBox(height: 8),
-            const TabBar(tabs: [Tab(text: 'In dispensa'), Tab(text: 'In archivio')]),
+            const TabBar(tabs: [Tab(text: 'In dispensa'), Tab(text: 'In archivio'), Tab(text: 'Ricette')]),
             Expanded(
               child: TabBarView(
                 children: [
-                  _foodList(inPantry),
-                  _foodList(archived),
+                  _foodList(inPantry, false),
+                  _foodList(archived, false),
+                  _recipeList(recipes),
                 ],
               ),
             ),
@@ -136,29 +142,54 @@ class _MealSheetState extends State<_MealSheet> {
     );
   }
 
-  Widget _foodList(List<Map<String, dynamic>> items) {
+  Widget _foodList(List<Map<String, dynamic>> items, bool archived) {
     if (items.isEmpty) return const Center(child: Text('Nessun alimento trovato.'));
     return ListView.separated(
       itemCount: items.length,
       separatorBuilder: (_, __) => const SizedBox(height: 4),
       itemBuilder: (context, index) {
         final food = items[index];
-        final active = selected?['id'] == food['id'];
+        final active = !selectedIsRecipe && selected?['id'] == food['id'];
         return ListTile(
           selected: active,
           selectedTileColor: Theme.of(context).colorScheme.secondaryContainer,
           title: Text('${food['name']}'),
           subtitle: Text('In dispensa: ${gramsText((food['stock_g'] as num?) ?? 0)}'),
-          onTap: () => setState(() => selected = food),
+          onTap: () => setState(() {
+            selected = food;
+            selectedIsRecipe = false;
+          }),
+        );
+      },
+    );
+  }
+
+  Widget _recipeList(List<Map<String, dynamic>> items) {
+    if (items.isEmpty) return const Center(child: Text('Nessuna ricetta trovata.'));
+    return ListView.separated(
+      itemCount: items.length,
+      separatorBuilder: (_, __) => const SizedBox(height: 4),
+      itemBuilder: (context, index) {
+        final recipe = items[index];
+        final active = selectedIsRecipe && selected?['id'] == recipe['id'];
+        return ListTile(
+          selected: active,
+          selectedTileColor: Theme.of(context).colorScheme.secondaryContainer,
+          title: Text('${recipe['name']}'),
+          subtitle: Text('Resa: ${gramsText((recipe['yield_g'] as num?) ?? 0)} g'),
+          onTap: () => setState(() {
+            selected = recipe;
+            selectedIsRecipe = true;
+          }),
         );
       },
     );
   }
 
   Future<void> save(AppState state) async {
-    final food = selected;
+    final item = selected;
     final amount = double.tryParse(grams.text.replaceAll(',', '.'));
-    if (food == null) return;
+    if (item == null) return;
     if (amount == null || amount <= 0) {
       setState(() => error = 'Scrivi i grammi.');
       return;
@@ -168,7 +199,12 @@ class _MealSheetState extends State<_MealSheet> {
       saving = true;
       error = null;
     });
-    final ok = await state.addMeal(meal: meal, foodId: food['id'] as int, grams: amount);
+    final ok = await state.addMeal(
+      meal: meal,
+      foodId: selectedIsRecipe ? null : item['id'] as int,
+      recipeId: selectedIsRecipe ? item['id'] as int : null,
+      grams: amount,
+    );
     if (!mounted) return;
     if (ok) {
       Navigator.of(context).pop();

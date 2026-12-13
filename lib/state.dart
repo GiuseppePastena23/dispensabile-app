@@ -29,6 +29,7 @@ class AppState extends ChangeNotifier {
   Map<String, dynamic> menu = <String, dynamic>{};
   Map<String, dynamic> breakfast = <String, dynamic>{};
   List<dynamic> foods = <dynamic>[];
+  List<dynamic> recipes = <dynamic>[];
   bool offline = false;
   final List<Map<String, dynamic>> _pendingActions = <Map<String, dynamic>>[];
 
@@ -132,6 +133,7 @@ class AppState extends ChangeNotifier {
         api.health(day),
         api.menu(day),
         api.breakfast(),
+        api.recipes(),
       ]);
       diary = results[0] as Map<String, dynamic>;
       foods = results[1] as List<dynamic>;
@@ -139,6 +141,7 @@ class AppState extends ChangeNotifier {
       health = results[3] as Map<String, dynamic>;
       menu = results[4] as Map<String, dynamic>;
       breakfast = results[5] as Map<String, dynamic>;
+      recipes = results[6] as List<dynamic>;
       error = null;
       offline = false;
       // Cache data for offline use.
@@ -161,6 +164,7 @@ class AppState extends ChangeNotifier {
       await prefs.setString('cache_health', jsonEncode(health));
       await prefs.setString('cache_menu', jsonEncode(menu));
       await prefs.setString('cache_breakfast', jsonEncode(breakfast));
+      await prefs.setString('cache_recipes', jsonEncode(recipes));
       await prefs.setString('cache_day', day);
     } catch (_) {}
   }
@@ -181,6 +185,8 @@ class AppState extends ChangeNotifier {
       if (m != null) menu = jsonDecode(m) as Map<String, dynamic>;
       final b = prefs.getString('cache_breakfast');
       if (b != null) breakfast = jsonDecode(b) as Map<String, dynamic>;
+      final r = prefs.getString('cache_recipes');
+      if (r != null) recipes = jsonDecode(r) as List<dynamic>;
     } catch (_) {}
   }
 
@@ -332,12 +338,13 @@ class AppState extends ChangeNotifier {
         await api.deleteFood(id);
       });
 
-  Future<bool> addMeal({required String meal, required int foodId, required num grams}) =>
+  Future<bool> addMeal({required String meal, int? foodId, int? recipeId, required num grams}) =>
       run(() async {
         diary = await api.addDiary({
           'day': day,
           'meal': meal,
-          'foodId': foodId,
+          'foodId': ?foodId,
+          'recipeId': ?recipeId,
           'grams': grams,
         });
       });
