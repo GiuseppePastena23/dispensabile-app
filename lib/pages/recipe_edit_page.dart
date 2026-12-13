@@ -31,7 +31,8 @@ class _RecipeEditPageState extends State<RecipeEditPage> {
       for (final it in list.whereType<Map<String, dynamic>>()) {
         items.add(<String, dynamic>{
           'foodId': it['food_id'],
-          'name': it['name'] ?? 'Alimento',
+          'recipeId': it['recipe_id'],
+          'name': it['name'] ?? 'Ingrediente',
           'grams': it['grams'],
         });
       }
@@ -48,53 +49,80 @@ class _RecipeEditPageState extends State<RecipeEditPage> {
   Future<void> _addIngredient() async {
     final state = AppScope.of(context);
     final foods = state.foods.whereType<Map<String, dynamic>>().toList();
+    final recipes = state.recipes.whereType<Map<String, dynamic>>().toList();
     final searchCtrl = TextEditingController();
     Map<String, dynamic>? chosen;
+    bool isRecipe = false;
     await showDialog<void>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) {
-          final q = searchCtrl.text.trim().toLowerCase();
-          final filtered = foods
-              .where((f) => q.isEmpty || '${f['name']}'.toLowerCase().contains(q))
-              .toList();
-          return AlertDialog(
-            title: const Text('Scegli un alimento'),
-            content: SizedBox(
-              width: double.maxFinite,
-              height: 360,
-              child: Column(
-                children: [
-                  TextField(
-                    controller: searchCtrl,
-                    decoration: const InputDecoration(hintText: 'Cerca'),
-                    onChanged: (_) => setDialogState(() {}),
-                  ),
-                  const SizedBox(height: 8),
-                  Expanded(
-                    child: ListView.builder(
-                      itemCount: filtered.length,
-                      itemBuilder: (_, i) {
-                        final f = filtered[i];
-                        return ListTile(
-                          title: Text('${f['name']}'),
-                          subtitle: Text('In dispensa: ${gramsText((f['stock_g'] as num?) ?? 0)}'),
-                          onTap: () {
-                            chosen = f;
-                            Navigator.pop(ctx);
-                          },
-                        );
-                      },
+      builder: (ctx) => DefaultTabController(
+        length: 2,
+        child: StatefulBuilder(
+          builder: (ctx, setDialogState) {
+            final q = searchCtrl.text.trim().toLowerCase();
+            final foundFoods = foods
+                .where((f) => q.isEmpty || '${f['name']}'.toLowerCase().contains(q))
+                .toList();
+            final foundRecipes = recipes
+                .where((r) => q.isEmpty || '${r['name']}'.toLowerCase().contains(q))
+                .toList();
+            return AlertDialog(
+              title: const Text('Scegli un ingrediente'),
+              content: SizedBox(
+                width: double.maxFinite,
+                height: 360,
+                child: Column(
+                  children: [
+                    TextField(
+                      controller: searchCtrl,
+                      decoration: const InputDecoration(hintText: 'Cerca'),
+                      onChanged: (_) => setDialogState(() {}),
                     ),
-                  ),
-                ],
+                    const SizedBox(height: 8),
+                    const TabBar(tabs: [Tab(text: 'Alimenti'), Tab(text: 'Ricette')]),
+                    Expanded(
+                      child: TabBarView(
+                        children: [
+                          ListView.builder(
+                            itemCount: foundFoods.length,
+                            itemBuilder: (_, i) {
+                              final f = foundFoods[i];
+                              return ListTile(
+                                title: Text('${f['name']}'),
+                                onTap: () {
+                                  chosen = f;
+                                  isRecipe = false;
+                                  Navigator.pop(ctx);
+                                },
+                              );
+                            },
+                          ),
+                          ListView.builder(
+                            itemCount: foundRecipes.length,
+                            itemBuilder: (_, i) {
+                              final r = foundRecipes[i];
+                              return ListTile(
+                                title: Text('${r['name']}'),
+                                onTap: () {
+                                  chosen = r;
+                                  isRecipe = true;
+                                  Navigator.pop(ctx);
+                                },
+                              );
+                            },
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-            actions: [
-              TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Annulla')),
-            ],
-          );
-        },
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Annulla')),
+              ],
+            );
+          },
+        ),
       ),
     );
     searchCtrl.dispose();
@@ -122,7 +150,8 @@ class _RecipeEditPageState extends State<RecipeEditPage> {
     if (!mounted) return;
     setState(() {
       items.add(<String, dynamic>{
-        'foodId': chosen!['id'],
+        'foodId': isRecipe ? null : chosen!['id'],
+        'recipeId': isRecipe ? chosen!['id'] : null,
         'name': chosen!['name'],
         'grams': value,
       });
@@ -144,7 +173,11 @@ class _RecipeEditPageState extends State<RecipeEditPage> {
       'name': title,
       'yieldG': double.tryParse(yieldCtrl.text.trim().replaceAll(',', '.')),
       'items': items
-          .map((i) => <String, dynamic>{'foodId': i['foodId'], 'grams': i['grams']})
+          .map((i) => <String, dynamic>{
+                'foodId': i['foodId'],
+                'recipeId': i['recipeId'],
+                'grams': i['grams'],
+              })
           .toList(),
     };
     try {
