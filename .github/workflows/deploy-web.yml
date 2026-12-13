@@ -1,0 +1,48 @@
+name: Deploy web sul Raspberry
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    name: Compila e pubblica il sito web
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          channel: stable
+
+      - name: Compila il web
+        run: |
+          flutter pub get
+          flutter build web --release
+
+      - name: Archivia il sito
+        run: tar -czf web.tar.gz -C build/web .
+
+      - name: Copia sul Raspberry
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.PI_HOST }}
+          username: ${{ secrets.PI_USER }}
+          key: ${{ secrets.PI_SSH_KEY }}
+          source: web.tar.gz
+          target: /tmp
+
+      - name: Sostituisci il sito
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.PI_HOST }}
+          username: ${{ secrets.PI_USER }}
+          key: ${{ secrets.PI_SSH_KEY }}
+          script: |
+            set -e
+            rm -rf /home/peppe/spesa/flutter-web/*
+            tar -xzf /tmp/web.tar.gz -C /home/peppe/spesa/flutter-web
+            rm -f /tmp/web.tar.gz
+            echo "Sito aggiornato."
