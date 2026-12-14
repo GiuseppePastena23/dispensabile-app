@@ -9,6 +9,7 @@ import 'package:path_provider/path_provider.dart';
 import '../format.dart';
 import '../main.dart';
 import '../notifications.dart';
+import '../state.dart';
 import '../theme.dart';
 import 'stats_page.dart';
 import 'recurring_meals_page.dart';
@@ -194,22 +195,7 @@ class _SettingsPageState extends State<SettingsPage> {
           Card(
             child: Padding(
               padding: const EdgeInsets.all(12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Scegli un tema completo: colori di sfondo, superficie e accento.',
-                    style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12),
-                  ),
-                  const SizedBox(height: 10),
-                  for (var index = 0; index < appThemes.length; index += 1)
-                    _ThemeTile(
-                      theme: appThemes[index],
-                      selected: state.themeIndex == index,
-                      onTap: () => state.setTheme(index),
-                    ),
-                ],
-              ),
+              child: _ThemePicker(state: state),
             ),
           ),
           const SizedBox(height: 16),
@@ -440,62 +426,140 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 }
 
-class _ThemeTile extends StatelessWidget {
-  const _ThemeTile({required this.theme, required this.selected, required this.onTap});
+class _ThemePicker extends StatefulWidget {
+  const _ThemePicker({required this.state});
+  final AppState state;
 
-  final AppTheme theme;
-  final bool selected;
-  final VoidCallback onTap;
+  @override
+  State<_ThemePicker> createState() => _ThemePickerState();
+}
+
+class _ThemePickerState extends State<_ThemePicker> with SingleTickerProviderStateMixin {
+  late final TabController _tabs;
+
+  @override
+  void initState() {
+    super.initState();
+    final isDark = widget.state.appTheme.scheme.brightness == Brightness.dark;
+    _tabs = TabController(length: 2, vsync: this, initialIndex: isDark ? 1 : 0);
+  }
+
+  @override
+  void dispose() {
+    _tabs.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    final scheme = theme.scheme;
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 6),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-        decoration: BoxDecoration(
-          color: selected ? scheme.primary.withValues(alpha: 0.12) : Colors.transparent,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: selected ? scheme.primary : Theme.of(context).colorScheme.outlineVariant,
-            width: selected ? 2 : 1,
+    final lightThemes = <int>[];
+    final darkThemes = <int>[];
+    for (var i = 0; i < appThemes.length; i++) {
+      if (appThemes[i].scheme.brightness == Brightness.light) {
+        lightThemes.add(i);
+      } else {
+        darkThemes.add(i);
+      }
+    }
+
+    return Column(
+      children: [
+        TabBar(
+          controller: _tabs,
+          tabs: const [Tab(text: 'Chiaro'), Tab(text: 'Scuro')],
+        ),
+        SizedBox(
+          height: 260,
+          child: TabBarView(
+            controller: _tabs,
+            children: [
+              _ThemeGrid(indices: lightThemes, state: widget.state),
+              _ThemeGrid(indices: darkThemes, state: widget.state),
+            ],
           ),
         ),
-        child: Row(
-          children: [
-            // Anteprima colori
-            Container(
-              width: 28,
-              height: 28,
-              decoration: BoxDecoration(
-                color: scheme.surface,
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: scheme.outlineVariant),
+      ],
+    );
+  }
+}
+
+class _ThemeGrid extends StatelessWidget {
+  const _ThemeGrid({required this.indices, required this.state});
+  final List<int> indices;
+  final AppState state;
+
+  @override
+  Widget build(BuildContext context) {
+    return GridView.builder(
+      padding: const EdgeInsets.only(top: 12),
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 4,
+        mainAxisSpacing: 10,
+        crossAxisSpacing: 10,
+        childAspectRatio: 0.85,
+      ),
+      itemCount: indices.length,
+      itemBuilder: (context, i) {
+        final idx = indices[i];
+        final theme = appThemes[idx];
+        final scheme = theme.scheme;
+        final selected = state.themeIndex == idx;
+        return InkWell(
+          onTap: () => state.setTheme(idx),
+          borderRadius: BorderRadius.circular(12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 56,
+                height: 56,
+                decoration: BoxDecoration(
+                  color: scheme.surface,
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: selected ? scheme.primary : scheme.outlineVariant,
+                    width: selected ? 3 : 1,
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Container(
+                        margin: const EdgeInsets.all(6),
+                        decoration: BoxDecoration(
+                          color: scheme.primary,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      child: Container(
+                        margin: const EdgeInsets.all(6),
+                        decoration: BoxDecoration(
+                          color: scheme.secondary,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
-              child: Row(
-                children: [
-                  Expanded(child: Container(color: scheme.primary, margin: const EdgeInsets.all(4), width: 8, height: 8)),
-                  Expanded(child: Container(color: scheme.secondary, margin: const EdgeInsets.all(4), width: 8, height: 8)),
-                ],
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
+              const SizedBox(height: 4),
+              Text(
                 theme.name,
+                textAlign: TextAlign.center,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
                 style: TextStyle(
+                  fontSize: 10,
                   fontWeight: selected ? FontWeight.bold : FontWeight.normal,
                   color: selected ? scheme.primary : Theme.of(context).colorScheme.onSurface,
                 ),
               ),
-            ),
-            if (selected) Icon(Icons.check, size: 18, color: scheme.primary),
-          ],
-        ),
-      ),
+            ],
+          ),
+        );
+      },
     );
   }
 }
