@@ -55,6 +55,11 @@ String amountText(num? value) {
   return value.toStringAsFixed(1).replaceAll('.', ',');
 }
 
+String euroText(num? value) {
+  final amount = value ?? 0;
+  return '${amount.toStringAsFixed(2).replaceAll('.', ',')} €';
+}
+
 String gramsText(num? value) {
   final amount = value ?? 0;
   if (amount >= 1000) return '${amountText(amount / 1000)} kg';

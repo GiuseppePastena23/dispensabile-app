@@ -28,6 +28,7 @@ class AppState extends ChangeNotifier {
   Map<String, dynamic> health = <String, dynamic>{};
   Map<String, dynamic> menu = <String, dynamic>{};
   Map<String, dynamic> breakfast = <String, dynamic>{};
+  Map<String, dynamic> budget = <String, dynamic>{};
   List<dynamic> foods = <dynamic>[];
   List<dynamic> recipes = <dynamic>[];
   bool offline = false;
@@ -63,6 +64,7 @@ class AppState extends ChangeNotifier {
   int get lowCount => (shopping['counts']?['low'] as num?)?.toInt() ?? 0;
   int get pantryCount => foods.whereType<Map<String, dynamic>>().where((food) => (food['stock_g'] as num? ?? 0) > 0).length;
   bool get isToday => day == dayKey(DateTime.now());
+  String get month => dayKey(DateTime.now()).substring(0, 7);
 
   String get defaultBase => kIsWeb ? '' : 'http://192.168.1.108:3000';
 
@@ -117,8 +119,16 @@ class AppState extends ChangeNotifier {
       if (!locked) await refresh();
     } on ApiException catch (exception) {
       ready = true;
-      locked = true;
       handle(exception);
+      // Server irraggiungibile ma c'è una sessione salvata: apro la cache.
+      if (exception.status == null && api.access != null) {
+        offline = true;
+        setupDone = true;
+        locked = false;
+        await _loadCache();
+      } else {
+        locked = true;
+      }
       notifyListeners();
     }
   }
@@ -145,6 +155,7 @@ class AppState extends ChangeNotifier {
       offline = false;
       // Cache data for offline use.
       await _cacheData();
+      await _loadBudget();
     } on ApiException catch (exception) {
       if (exception.status != 401) offline = true;
       handle(exception);
@@ -162,6 +173,7 @@ class AppState extends ChangeNotifier {
       await prefs.setString('cache_menu', jsonEncode(menu));
       await prefs.setString('cache_breakfast', jsonEncode(breakfast));
       await prefs.setString('cache_recipes', jsonEncode(recipes));
+      await prefs.setString('cache_budget', jsonEncode(budget));
       await prefs.setString('cache_day', day);
     } catch (_) {}
   }
@@ -184,6 +196,24 @@ class AppState extends ChangeNotifier {
       if (b != null) breakfast = jsonDecode(b) as Map<String, dynamic>;
       final r = prefs.getString('cache_recipes');
       if (r != null) recipes = jsonDecode(r) as List<dynamic>;
+      await _loadCachedBudget();
+    } catch (_) {}
+  }
+
+  /// Il budget si carica a parte: un server vecchio non ferma il resto dell'app.
+  Future<void> _loadBudget() async {
+    try {
+      budget = await api.budgetMonth(month);
+      await prefs.setString('cache_budget', jsonEncode(budget));
+    } on ApiException {
+      if (budget.isEmpty) await _loadCachedBudget();
+    }
+  }
+
+  Future<void> _loadCachedBudget() async {
+    try {
+      final cached = prefs.getString('cache_budget');
+      if (cached != null) budget = jsonDecode(cached) as Map<String, dynamic>;
     } catch (_) {}
   }
 
@@ -394,6 +424,22 @@ class AppState extends ChangeNotifier {
 
   Future<bool> buyShoppingItem(int id, num grams) => run(() async {
         await api.buyShoppingItem(id, grams);
+      });
+
+  Future<bool> setBudget(num amount, num startSpent) => run(() async {
+        budget = await api.saveBudget(month, {'amount': amount, 'startSpent': startSpent});
+      });
+
+  Future<bool> addExpense(Map<String, dynamic> payload) => run(() async {
+        await api.addExpense(payload);
+      });
+
+  Future<bool> updateExpense(int id, Map<String, dynamic> payload) => run(() async {
+        await api.updateExpense(id, payload);
+      });
+
+  Future<bool> removeExpense(int id) => run(() async {
+        await api.deleteExpense(id);
       });
 
   Future<void> saveBaseUrl(String value) async {

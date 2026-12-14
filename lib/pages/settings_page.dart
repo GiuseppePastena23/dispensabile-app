@@ -11,6 +11,7 @@ import '../notifications.dart';
 import '../theme.dart';
 import 'stats_page.dart';
 import 'recurring_meals_page.dart';
+import 'budget_page.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
@@ -327,6 +328,16 @@ class _SettingsPageState extends State<SettingsPage> {
           Card(
             child: Column(
               children: [
+                ListTile(
+                  leading: const Icon(Icons.account_balance_wallet_outlined),
+                  title: const Text('Budget spesa'),
+                  subtitle: const Text('Quanto spendi ogni mese'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const BudgetPage()),
+                  ),
+                ),
+                const Divider(height: 1),
                 ListTile(
                   leading: const Icon(Icons.bar_chart_outlined),
                   title: const Text('Statistiche'),

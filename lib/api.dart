@@ -293,4 +293,13 @@ class Api {
 
   Future<Map<String, dynamic>> buyShoppingItem(int id, num grams) =>
       postMap('/api/shopping/$id/buy', {'grams': grams});
+
+  // Budget della spesa.
+  Future<Map<String, dynamic>> budgetMonth(String month) => getMap('/api/budget/$month');
+  Future<Map<String, dynamic>> saveBudget(String month, Map<String, dynamic> payload) =>
+      patchMap('/api/budget/$month', payload);
+  Future<Map<String, dynamic>> addExpense(Map<String, dynamic> payload) => postMap('/api/expenses', payload);
+  Future<Map<String, dynamic>> updateExpense(int id, Map<String, dynamic> payload) =>
+      patchMap('/api/expenses/$id', payload);
+  Future<void> deleteExpense(int id) => delete('/api/expenses/$id');
 }

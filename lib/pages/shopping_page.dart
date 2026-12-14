@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../format.dart';
 import '../main.dart';
+import 'budget_page.dart';
 
 class ShoppingPage extends StatefulWidget {
   const ShoppingPage({super.key});
@@ -25,8 +26,27 @@ class _ShoppingPageState extends State<ShoppingPage> {
     final items = state.shoppingItems.whereType<Map<String, dynamic>>().toList();
     final scheme = Theme.of(context).colorScheme;
 
+    final budgetAmount = (state.budget['budget'] as num?) ?? 0;
+    final budgetLeft = (state.budget['remaining'] as num?) ?? 0;
+    final budgetSpent = (state.budget['spent'] as num?) ?? 0;
+
     return Column(
       children: [
+        if (budgetAmount > 0)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: Card(
+              child: ListTile(
+                leading: const Icon(Icons.account_balance_wallet_outlined),
+                title: Text('Budget: restano ${euroText(budgetLeft)}'),
+                subtitle: Text('Speso ${euroText(budgetSpent)} di ${euroText(budgetAmount)}'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const BudgetPage()),
+                ),
+              ),
+            ),
+          ),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
           child: Row(
