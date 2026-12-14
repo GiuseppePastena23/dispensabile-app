@@ -13,6 +13,7 @@ class OnboardingPage extends StatefulWidget {
 
 class _OnboardingPageState extends State<OnboardingPage> {
   int step = 0;
+  bool _filled = false;
 
   // Step 1: dati personali.
   final ageCtrl = TextEditingController();
@@ -38,6 +39,30 @@ class _OnboardingPageState extends State<OnboardingPage> {
 
   bool busy = false;
   String? error;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_filled) return;
+    _filled = true;
+    final state = AppScope.of(context);
+    final p = state.profile;
+    sex = p['sex'] == 'f' ? 'f' : 'm';
+    ageCtrl.text = p['age'] == null ? '' : '${p['age']}';
+    heightCtrl.text = p['heightCm'] == null ? '' : '${p['heightCm']}';
+    weightCtrl.text = p['weightKg'] == null ? '' : '${p['weightKg']}';
+    if (p['activity'] is String) activity = p['activity'] as String;
+    if (p['goal'] is String) goal = p['goal'] as String;
+    final t = state.target;
+    kcalCtrl.text = t['kcal'] == null ? '' : '${t['kcal']}';
+    proteinCtrl.text = t['protein'] == null ? '' : '${t['protein']}';
+    carbsCtrl.text = t['carbs'] == null ? '' : '${t['carbs']}';
+    fatCtrl.text = t['fat'] == null ? '' : '${t['fat']}';
+    final water = state.water;
+    waterCtrl.text = (water['goal_ml'] as num?)?.toString() ?? '';
+    final b = (state.budget['budget'] as num?);
+    if (b != null && b > 0) budgetCtrl.text = '${b}';
+  }
 
   @override
   void dispose() {
@@ -116,7 +141,9 @@ class _OnboardingPageState extends State<OnboardingPage> {
       if (budget > 0) {
         await state.setBudget(budget, 0);
       }
-      // L'app passa automaticamente alla home quando il profilo è completo.
+      if (mounted && Navigator.of(context).canPop()) {
+        Navigator.of(context).pop();
+      }
     } catch (e) {
       setState(() => error = 'Errore: $e');
     } finally {

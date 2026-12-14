@@ -14,6 +14,7 @@ import '../theme.dart';
 import 'stats_page.dart';
 import 'recurring_meals_page.dart';
 import 'budget_page.dart';
+import 'onboarding_page.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
@@ -304,6 +305,13 @@ class _SettingsPageState extends State<SettingsPage> {
                   ),
                   const SizedBox(height: 12),
                   FilledButton(onPressed: _saveTarget, child: const Text('Salva obiettivo')),
+                  const SizedBox(height: 8),
+                  OutlinedButton(
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => const OnboardingPage()),
+                    ),
+                    child: const Text('Ricalcola fabbisogno'),
+                  ),
                 ],
               ),
             ),
