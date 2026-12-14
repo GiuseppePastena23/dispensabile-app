@@ -71,7 +71,7 @@ class _SpesaAppState extends State<SpesaApp> {
             ),
             child: child!,
           ),
-          home: state.ready ? (state.locked ? const LockPage() : (state.needsOnboarding ? const OnboardingPage() : const Shell())) : const SplashPage(),
+          home: state.ready ? (state.locked ? const LockPage() : ((state.needsOnboarding || state.onboardingActive) ? const OnboardingPage() : const Shell())) : const SplashPage(),
         ),
       ),
     );

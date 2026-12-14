@@ -46,6 +46,8 @@ class _OnboardingPageState extends State<OnboardingPage> {
     if (_filled) return;
     _filled = true;
     final state = AppScope.of(context);
+    state.onboardingActive = true;
+    state.notifyListeners();
     final p = state.profile;
     sex = p['sex'] == 'f' ? 'f' : 'm';
     ageCtrl.text = p['age'] == null ? '' : '${p['age']}';
@@ -141,6 +143,8 @@ class _OnboardingPageState extends State<OnboardingPage> {
       if (budget > 0) {
         await state.setBudget(budget, 0);
       }
+      state.onboardingActive = false;
+      state.notifyListeners();
       if (mounted && Navigator.of(context).canPop()) {
         Navigator.of(context).pop();
       }
