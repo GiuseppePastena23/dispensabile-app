@@ -1,9 +1,5 @@
-import 'dart:io';
-
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:path_provider/path_provider.dart';
 
 import '../format.dart';
 import '../main.dart';
@@ -164,11 +160,17 @@ class _HomePageState extends State<HomePage> {
       return const Center(child: CircularProgressIndicator());
     }
 
+    final hasExpiring = state.foods.whereType<Map<String, dynamic>>().any((food) {
+      final days = food['days_to_expiry'];
+      final stock = (food['stock_g'] as num?) ?? 0;
+      return stock > 0 && days != null && (days as num) <= 3;
+    });
+    final visibleOrder = _order.where((id) => id != 'expiry' || hasExpiring).toList();
+
     final children = <Widget>[];
-    for (var i = 0; i < _order.length; i++) {
-      final id = _order[i];
+    for (var i = 0; i < visibleOrder.length; i++) {
+      final id = visibleOrder[i];
       final card = _cardFor(id);
-      // Skip empty expiry card to avoid gaps, but keep key.
       children.add(
         KeyedSubtree(
           key: ValueKey(id),
@@ -203,14 +205,24 @@ class _HomePageState extends State<HomePage> {
             buildDefaultDragHandles: false,
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 80),
             onReorder: _editing
-                ? (oldIndex, newIndex) {
-                    setState(() {
-                      if (newIndex > oldIndex) newIndex -= 1;
-                      final item = _order.removeAt(oldIndex);
-                      _order.insert(newIndex, item);
-                    });
-                    _saveOrder();
-                  }
+                                 ? (oldIndex, newIndex) {
+                     setState(() {
+                       final s = AppScope.of(context);
+                       final hasExp = s.foods.whereType<Map<String, dynamic>>().any((food) {
+                         final days = food['days_to_expiry'];
+                         final stock = (food['stock_g'] as num?) ?? 0;
+                         return stock > 0 && days != null && (days as num) <= 3;
+                       });
+                       final vis = _order.where((id) => id != 'expiry' || hasExp).toList();
+                       if (newIndex > oldIndex) newIndex -= 1;
+                       final item = vis.removeAt(oldIndex);
+                       vis.insert(newIndex, item);
+                       // Ricostruisco _order mantenendo gli id nascosti in coda.
+                       final hidden = _order.where((id) => !vis.contains(id)).toList();
+                       _order = [...vis, ...hidden];
+                     });
+                     _saveOrder();
+                   }
                 : (_, __) {},
             children: children,
           ),
@@ -226,35 +238,6 @@ class _HomePageState extends State<HomePage> {
         ],
       ),
     );
-  }
-}
-
-Future<void> _exportData(BuildContext context) async {
-  final state = AppScope.of(context);
-  try {
-    final bytes = await state.api.backup();
-    if (kIsWeb) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Backup scaricato.')),
-        );
-      }
-      return;
-    }
-    final dir = await getApplicationDocumentsDirectory();
-    final file = File('${dir.path}/spesa-backup.db');
-    await file.writeAsBytes(bytes);
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Backup salvato in: ${file.path}')),
-      );
-    }
-  } catch (e) {
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Errore export: $e')),
-      );
-    }
   }
 }
 
