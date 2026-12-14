@@ -143,15 +143,17 @@ class _OnboardingPageState extends State<OnboardingPage> {
       if (budget > 0) {
         await state.setBudget(budget, 0);
       }
-      state.onboardingActive = false;
-      state.notifyListeners();
-      if (mounted && Navigator.of(context).canPop()) {
-        Navigator.of(context).pop();
-      }
     } catch (e) {
-      setState(() => error = 'Errore: $e');
+      if (mounted) setState(() => error = 'Errore: $e');
     } finally {
-      setState(() => busy = false);
+      state.onboardingActive = false;
+      if (mounted) {
+        if (Navigator.of(context).canPop()) {
+          Navigator.of(context).pop();
+        }
+        state.notifyListeners();
+      }
+      if (mounted) setState(() => busy = false);
     }
   }
 
