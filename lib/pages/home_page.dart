@@ -325,67 +325,113 @@ class _WaterCard extends StatelessWidget {
     final glass = (water['glass_ml'] as num?) ?? 250;
     final bottle = (water['bottle_ml'] as num?) ?? 500;
     final scheme = Theme.of(context).colorScheme;
+    final progress = ratio(total, goal).clamp(0.0, 1.0);
 
     return Card(
-      child: Padding(
+      clipBehavior: Clip.antiAlias,
+      child: Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              scheme.primaryContainer.withValues(alpha: 0.55),
+              scheme.surfaceContainerLow,
+            ],
+          ),
+        ),
         padding: const EdgeInsets.all(16),
-        child: Row(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            SizedBox(
-              width: 92,
-              height: 92,
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  SizedBox(
-                    width: 92,
-                    height: 92,
-                    child: CircularProgressIndicator(
-                      value: ratio(total, goal),
-                      strokeWidth: 8,
-                      backgroundColor: scheme.surfaceContainerHighest,
-                    ),
+            Row(
+              children: [
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: scheme.primary.withValues(alpha: 0.18),
+                    shape: BoxShape.circle,
                   ),
-                  Column(
-                    mainAxisSize: MainAxisSize.min,
+                  child: Icon(Icons.water_drop, color: scheme.primary, size: 24),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('${(ratio(total, goal) * 100).round()}%', style: Theme.of(context).textTheme.titleMedium),
-                      Text('acqua', style: Theme.of(context).textTheme.labelSmall),
+                      Text('Acqua', style: Theme.of(context).textTheme.titleMedium),
+                      Text(
+                        '${mlText(total)} di ${mlText(goal)}',
+                        style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13),
+                      ),
                     ],
                   ),
-                ],
-              ),
+                ),
+                Text(
+                  '${(progress * 100).round()}%',
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        color: scheme.primary,
+                        fontWeight: FontWeight.bold,
+                      ),
+                ),
+              ],
             ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('${mlText(total)} di ${mlText(goal)}', style: Theme.of(context).textTheme.titleMedium),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      ActionChip(
-                        avatar: const Icon(Icons.add, size: 18),
-                        label: Text(mlText(glass)),
-                        onPressed: () => state.addWater(glass),
+            const SizedBox(height: 12),
+            // Barra di progresso con riempimento animato
+            LayoutBuilder(
+              builder: (context, constraints) {
+                return Stack(
+                  children: [
+                    Container(
+                      height: 12,
+                      width: double.infinity,
+                      decoration: BoxDecoration(
+                        color: scheme.surfaceContainerHighest,
+                        borderRadius: BorderRadius.circular(8),
                       ),
-                      ActionChip(
-                        avatar: const Icon(Icons.add, size: 18),
-                        label: Text(mlText(bottle)),
-                        onPressed: () => state.addWater(bottle),
+                    ),
+                    AnimatedContainer(
+                      duration: const Duration(milliseconds: 400),
+                      curve: Curves.easeOut,
+                      height: 12,
+                      width: constraints.maxWidth * progress,
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: [scheme.primary, scheme.secondary],
+                        ),
+                        borderRadius: BorderRadius.circular(8),
                       ),
-                    ],
+                    ),
+                  ],
+                );
+              },
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: FilledButton.tonalIcon(
+                    onPressed: () => state.addWater(glass),
+                    icon: const Icon(Icons.add, size: 18),
+                    label: Text('+${mlText(glass)}'),
                   ),
-                  const SizedBox(height: 4),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: TextButton(onPressed: onOpen, child: const Text('Dettagli')),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: FilledButton.tonalIcon(
+                    onPressed: () => state.addWater(bottle),
+                    icon: const Icon(Icons.add, size: 18),
+                    label: Text('+${mlText(bottle)}'),
                   ),
-                ],
-              ),
+                ),
+                const SizedBox(width: 8),
+                IconButton(
+                  tooltip: 'Dettagli',
+                  onPressed: onOpen,
+                  icon: const Icon(Icons.chevron_right),
+                ),
+              ],
             ),
           ],
         ),
