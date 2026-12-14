@@ -51,6 +51,22 @@ class AppNotifications {
     );
   }
 
+  static const defaultSummaryHour = 8;
+  static const defaultSummaryMinute = 0;
+  static const defaultWaterHour = 15;
+  static const defaultWaterMinute = 0;
+
+  /// Programma i due promemoria giornalieri alle ore scelte.
+  static Future<void> scheduleReminders({
+    required int summaryHour,
+    required int summaryMinute,
+    required int waterHour,
+    required int waterMinute,
+  }) async {
+    await scheduleDaily(1, 'Spesa', 'Controlla scorte e scadenze.', summaryHour, summaryMinute);
+    await scheduleDaily(2, 'Acqua', 'Ricordati di bere.', waterHour, waterMinute);
+  }
+
   static Future<void> cancel(int id) async {
     await init();
     await _plugin.cancel(id);

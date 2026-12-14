@@ -7,6 +7,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../format.dart';
 import '../main.dart';
+import '../notifications.dart';
 import '../theme.dart';
 import 'stats_page.dart';
 import 'recurring_meals_page.dart';
@@ -25,12 +26,21 @@ class _SettingsPageState extends State<SettingsPage> {
   final carbs = TextEditingController();
   final fat = TextEditingController();
   bool filled = false;
+  int summaryHour = AppNotifications.defaultSummaryHour;
+  int summaryMinute = AppNotifications.defaultSummaryMinute;
+  int waterHour = AppNotifications.defaultWaterHour;
+  int waterMinute = AppNotifications.defaultWaterMinute;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (!filled) {
       final state = AppScope.of(context);
+      final prefs = state.prefs;
+      summaryHour = prefs.getInt('reminderSummaryHour') ?? AppNotifications.defaultSummaryHour;
+      summaryMinute = prefs.getInt('reminderSummaryMinute') ?? AppNotifications.defaultSummaryMinute;
+      waterHour = prefs.getInt('reminderWaterHour') ?? AppNotifications.defaultWaterHour;
+      waterMinute = prefs.getInt('reminderWaterMinute') ?? AppNotifications.defaultWaterMinute;
       final target = state.target;
       server.text = state.baseUrl;
       kcal.text = target['kcal'] == null ? '' : amountText(target['kcal'] as num);
@@ -97,6 +107,35 @@ class _SettingsPageState extends State<SettingsPage> {
     if (ok && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Obiettivo salvato.')));
     }
+  }
+
+  /// Sceglie l'ora di un promemoria e riprogramma le notifiche.
+  Future<void> _pickReminder(bool water) async {
+    final state = AppScope.of(context);
+    final initial = TimeOfDay(
+      hour: water ? waterHour : summaryHour,
+      minute: water ? waterMinute : summaryMinute,
+    );
+    final picked = await showTimePicker(context: context, initialTime: initial);
+    if (picked == null) return;
+    if (water) {
+      waterHour = picked.hour;
+      waterMinute = picked.minute;
+    } else {
+      summaryHour = picked.hour;
+      summaryMinute = picked.minute;
+    }
+    await state.prefs.setInt('reminderSummaryHour', summaryHour);
+    await state.prefs.setInt('reminderSummaryMinute', summaryMinute);
+    await state.prefs.setInt('reminderWaterHour', waterHour);
+    await state.prefs.setInt('reminderWaterMinute', waterMinute);
+    await AppNotifications.scheduleReminders(
+      summaryHour: summaryHour,
+      summaryMinute: summaryMinute,
+      waterHour: waterHour,
+      waterMinute: waterMinute,
+    );
+    if (mounted) setState(() {});
   }
 
   @override
@@ -250,6 +289,36 @@ class _SettingsPageState extends State<SettingsPage> {
                   FilledButton(onPressed: _saveTarget, child: const Text('Salva obiettivo')),
                 ],
               ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Text('Promemoria', style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 8),
+          Card(
+            child: Column(
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.alarm_outlined),
+                  title: const Text('Riepilogo scorte'),
+                  subtitle: const Text('Controlla scorte e scadenze'),
+                  trailing: Text(
+                    '${summaryHour.toString().padLeft(2, '0')}:${summaryMinute.toString().padLeft(2, '0')}',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  onTap: () => _pickReminder(false),
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.water_drop_outlined),
+                  title: const Text('Promemoria acqua'),
+                  subtitle: const Text('Ricordati di bere'),
+                  trailing: Text(
+                    '${waterHour.toString().padLeft(2, '0')}:${waterMinute.toString().padLeft(2, '0')}',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  onTap: () => _pickReminder(true),
+                ),
+              ],
             ),
           ),
           const SizedBox(height: 16),

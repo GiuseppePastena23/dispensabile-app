@@ -99,8 +99,13 @@ class _ShellState extends State<Shell> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) => _checkNotifications());
     WidgetsBinding.instance.addPostFrameCallback((_) async {
-      await AppNotifications.scheduleDaily(1, 'Spesa', 'Controlla scorte e scadenze.', 8, 0);
-      await AppNotifications.scheduleDaily(2, 'Acqua', 'Ricordati di bere.', 15, 0);
+      final prefs = await SharedPreferences.getInstance();
+      await AppNotifications.scheduleReminders(
+        summaryHour: prefs.getInt('reminderSummaryHour') ?? AppNotifications.defaultSummaryHour,
+        summaryMinute: prefs.getInt('reminderSummaryMinute') ?? AppNotifications.defaultSummaryMinute,
+        waterHour: prefs.getInt('reminderWaterHour') ?? AppNotifications.defaultWaterHour,
+        waterMinute: prefs.getInt('reminderWaterMinute') ?? AppNotifications.defaultWaterMinute,
+      );
     });
   }
 
