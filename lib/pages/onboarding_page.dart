@@ -46,8 +46,8 @@ class _OnboardingPageState extends State<OnboardingPage> {
     if (_filled) return;
     _filled = true;
     final state = AppScope.of(context);
-    state.onboardingActive = true;
-    state.notifyListeners();
+    // Tieni l'onboarding visibile durante il salvataggio (home case).
+    if (state.needsOnboarding) state.onboardingActive = true;
     final p = state.profile;
     sex = p['sex'] == 'f' ? 'f' : 'm';
     ageCtrl.text = p['age'] == null ? '' : '${p['age']}';
