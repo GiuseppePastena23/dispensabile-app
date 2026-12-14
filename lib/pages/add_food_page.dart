@@ -9,7 +9,10 @@ import '../format.dart';
 import '../main.dart';
 
 class AddFoodPage extends StatefulWidget {
-  const AddFoodPage({super.key});
+  const AddFoodPage({super.key, this.initialName});
+
+  /// Nome già scritto: arriva dallo scontrino.
+  final String? initialName;
 
   @override
   State<AddFoodPage> createState() => _AddFoodPageState();
@@ -47,6 +50,19 @@ class _AddFoodPageState extends State<AddFoodPage> {
   final selectedTags = <String>{};
   List<Map<String, dynamic>> searchResults = <Map<String, dynamic>>[];
   bool searching = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final initial = widget.initialName?.trim() ?? '';
+    if (initial.isEmpty) return;
+    name.text = initial;
+    searchName.text = initial;
+    // Cerco subito su Open Food Facts: i valori arrivano da soli.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) searchByName();
+    });
+  }
 
   @override
   void dispose() {

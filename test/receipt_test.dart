@@ -210,6 +210,20 @@ void main() {
     expect(renamed.single.price, 1.80);
   });
 
+  test('prezzo ricordato per un nome simile', () {
+    final filled = fillKnownPrices(
+      [const ReceiptItem('PANE INTEGRALE'), const ReceiptItem('LATTE PS 1L', 1.29)],
+      {'PANE INTEGRALE': 1.80, 'PANE': 1.50},
+    );
+    expect(filled[0].price, 1.80);
+    expect(filled[1].price, 1.29);
+  });
+
+  test('nome diverso: nessun prezzo ricordato', () {
+    final filled = fillKnownPrices([const ReceiptItem('DETERSIVO')], {'PANE': 1.20});
+    expect(filled.single.price, isNull);
+  });
+
   test('riga della carta fedeltà non è un prodotto', () {
     final items = parseReceiptProducts(['DESCRIZIONE', 'CARTA INSIEME 0227047238610', 'PANE 1,20']);
     expect(items.map((item) => item.name).toList(), ['PANE']);

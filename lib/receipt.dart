@@ -321,18 +321,44 @@ List<ReceiptItem> parseReceiptProductsFromRows(List<TextRow> rows) {
   return [for (var index = 0; index < names.length; index += 1) ReceiptItem(names[index], prices[index])];
 }
 
-// Due nomi quasi uguali: stesso inizio per almeno metà.
-bool _similar(String first, String second) {
+// Quanto due nomi si somigliano: stesso inizio, da 0 a 1.
+double _nameScore(String first, String second) {
   final left = _plain(first);
   final right = _plain(second);
-  if (left.isEmpty || right.isEmpty) return false;
+  if (left.isEmpty || right.isEmpty) return 0;
   final shortest = left.length < right.length ? left.length : right.length;
   var common = 0;
   while (common < shortest && left[common] == right[common]) {
     common += 1;
   }
   final longest = left.length > right.length ? left.length : right.length;
-  return common / longest >= 0.5;
+  return common / longest;
+}
+
+bool _similar(String first, String second) => _nameScore(first, second) >= 0.5;
+
+/// Prezzi già visti per prodotti simili: li propongo dove lo scontrino non li
+/// dà. Il prezzo lo correggi sempre nella finestra della spesa.
+List<ReceiptItem> fillKnownPrices(List<ReceiptItem> items, Map<String, double> known) {
+  if (known.isEmpty) return items;
+
+  return [
+    for (final item in items)
+      if (item.price == null) ReceiptItem(item.name, _knownPrice(item.name, known)) else item,
+  ];
+}
+
+double? _knownPrice(String name, Map<String, double> known) {
+  double? best;
+  var bestScore = 0.0;
+  for (final entry in known.entries) {
+    final score = _nameScore(name, entry.key);
+    if (score > bestScore) {
+      bestScore = score;
+      best = entry.value;
+    }
+  }
+  return bestScore >= 0.8 ? best : null;
 }
 
 /// Nomi del ritaglio di sinistra al posto dei nomi letti, ma con gli stessi

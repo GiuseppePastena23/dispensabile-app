@@ -32,6 +32,8 @@ class AppState extends ChangeNotifier {
   // Nomi già visti: aiutano a leggere gli scontrini nuovi.
   List<String> stores = <String>[];
   List<String> products = <String>[];
+  /// Ultimo prezzo visto per ogni prodotto già comprato.
+  Map<String, double> productPrices = <String, double>{};
   List<dynamic> foods = <dynamic>[];
   List<dynamic> recipes = <dynamic>[];
   bool offline = false;
@@ -238,6 +240,11 @@ class AppState extends ChangeNotifier {
         for (final row in productRows)
           if (row is Map && row['name'] is String) row['name'] as String,
       ];
+      productPrices = {
+        for (final row in productRows)
+          if (row is Map && row['name'] is String && row['price'] is num)
+            row['name'] as String: (row['price'] as num).toDouble(),
+      };
     } on ApiException {
       // Senza nomi vecchi si legge lo stesso.
     }

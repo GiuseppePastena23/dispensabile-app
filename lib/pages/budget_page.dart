@@ -9,6 +9,7 @@ import 'package:image_picker/image_picker.dart';
 import '../format.dart';
 import '../main.dart';
 import '../receipt.dart';
+import 'add_food_page.dart';
 
 const _categoryNames = {
   'food': 'Alimentari',
@@ -550,7 +551,7 @@ class _BudgetPageState extends State<BudgetPage> {
       // ritaglio di sinistra sono più puliti: uso quelli, con gli stessi prezzi.
       final priced = rows.isEmpty ? parseReceiptProducts(lines) : parseReceiptProductsFromRows(rows);
       final names = namesText == null ? const <String>[] : parseReceiptItems(namesText.split('\n'));
-      final products = renameItems(priced, names);
+      final products = fillKnownPrices(renameItems(priced, names), state.productPrices);
       if (parsed.total == null) _snack('Non ho trovato il totale. Scrivilo tu.');
       await _expenseDialog(receipt: parsed, storeName: store, products: products);
     } catch (_) {
@@ -835,15 +836,35 @@ class _BudgetPageState extends State<BudgetPage> {
             onChanged: (value) => setDialogState(() => item['chosen'] = value == true),
             title: Text('${item['name']}'),
             subtitle: item['price'] is num ? Text(euroText(item['price'] as num), style: small) : null,
-            secondary: IconButton(
-              tooltip: 'Correggi',
-              visualDensity: VisualDensity.compact,
-              onPressed: () => _editProduct(items, item, setDialogState),
-              icon: const Icon(Icons.edit_outlined, size: 18),
+            secondary: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  tooltip: 'Aggiungi in dispensa',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () => _addToPantry('${item['name']}'),
+                  icon: const Icon(Icons.add_shopping_cart, size: 18),
+                ),
+                IconButton(
+                  tooltip: 'Correggi',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () => _editProduct(items, item, setDialogState),
+                  icon: const Icon(Icons.edit_outlined, size: 18),
+                ),
+              ],
             ),
           ),
         if (sum > 0) Text('Somma dei prezzi scelti: ${euroText(sum)}', style: small),
       ],
+    );
+  }
+
+  /// Porta il prodotto nella dispensa, con il nome già scritto e la ricerca
+  /// su Open Food Facts avviata.
+  void _addToPantry(String name) {
+    if (name.trim().isEmpty) return;
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => AddFoodPage(initialName: name.trim())),
     );
   }
 
