@@ -116,7 +116,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
       if (budget > 0) {
         await state.setBudget(budget, 0);
       }
-      if (mounted) Navigator.of(context).pop();
+      // L'app passa automaticamente alla home quando il profilo è completo.
     } catch (e) {
       setState(() => error = 'Errore: $e');
     } finally {
