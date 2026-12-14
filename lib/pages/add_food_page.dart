@@ -52,6 +52,7 @@ class _AddFoodPageState extends State<AddFoodPage> {
   String? error;
   bool busy = false;
   bool advanced = false;
+  final _nutritionTile = ExpansibleController();
   final selectedTags = <String>{};
   List<Map<String, dynamic>> searchResults = <Map<String, dynamic>>[];
   bool searching = false;
@@ -139,11 +140,26 @@ class _AddFoodPageState extends State<AddFoodPage> {
       final result = await state.api.barcode(code);
       final existing = result['existingId'];
       if (existing != null) {
+        Map<String, dynamic>? found;
         for (final item in state.foods.whereType<Map<String, dynamic>>()) {
           if (item['id'] == existing) {
-            name.text = '${item['name']}';
+            found = item;
             break;
           }
+        }
+        if (found != null) {
+          name.text = '${found['name'] ?? ''}';
+          kcal.text = '${found['kcal'] ?? ''}';
+          protein.text = '${found['protein'] ?? ''}';
+          carbs.text = '${found['carbs'] ?? ''}';
+          fat.text = '${found['fat'] ?? ''}';
+          salt.text = '${found['salt'] ?? ''}';
+          sugars.text = '${found['sugars'] ?? ''}';
+          saturatedFat.text = '${found['saturatedFat'] ?? ''}';
+          fiber.text = '${found['fiber'] ?? ''}';
+          _applyMicros(found['micros']);
+          advanced = true;
+          _nutritionTile.expand();
         }
         setState(() => info = 'Prodotto già in dispensa. Aggiungi solo la quantità.');
       } else if (result['found'] == true) {
@@ -163,6 +179,7 @@ class _AddFoodPageState extends State<AddFoodPage> {
           amount.text = packageGrams.round().toString();
         }
         advanced = true;
+        _nutritionTile.expand();
         setState(() => info = 'Valori trovati su Open Food Facts. Controllali.');
       } else {
         setState(() => info = 'Prodotto non trovato. Scrivi i valori a mano.');
@@ -266,6 +283,7 @@ class _AddFoodPageState extends State<AddFoodPage> {
       amount.text = packageGrams.round().toString();
     }
     advanced = true;
+    _nutritionTile.expand();
     setState(() => info = 'Valori copiati. Controllali e salva.');
   }
 
@@ -290,6 +308,8 @@ class _AddFoodPageState extends State<AddFoodPage> {
       if (lines.isNotEmpty) {
         name.text = lines.first;
         _fillMacros(result.text);
+        advanced = true;
+        _nutritionTile.expand();
         setState(() => info = 'Testo riconosciuto. Controlla i valori.');
       } else {
         setState(() => info = 'Nessun testo riconosciuto.');
@@ -658,6 +678,7 @@ class _AddFoodPageState extends State<AddFoodPage> {
           ),
           const SizedBox(height: 8),
           ExpansionTile(
+            controller: _nutritionTile,
             tilePadding: EdgeInsets.zero,
             initiallyExpanded: advanced,
             title: const Text('Valori nutrizionali'),
