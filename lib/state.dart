@@ -29,6 +29,9 @@ class AppState extends ChangeNotifier {
   Map<String, dynamic> menu = <String, dynamic>{};
   Map<String, dynamic> breakfast = <String, dynamic>{};
   Map<String, dynamic> budget = <String, dynamic>{};
+  // Nomi già visti: aiutano a leggere gli scontrini nuovi.
+  List<String> stores = <String>[];
+  List<String> products = <String>[];
   List<dynamic> foods = <dynamic>[];
   List<dynamic> recipes = <dynamic>[];
   bool offline = false;
@@ -205,8 +208,38 @@ class AppState extends ChangeNotifier {
     try {
       budget = await api.budgetMonth(month);
       await prefs.setString('cache_budget', jsonEncode(budget));
+      // I negozi del mese valgono anche se il server è vecchio.
+      final byStore = budget['byStore'];
+      if (byStore is List) {
+        stores = [
+          for (final row in byStore)
+            if (row is Map && row['store'] is String) row['store'] as String,
+        ];
+      }
+      await _loadNames();
     } on ApiException {
       if (budget.isEmpty) await _loadCachedBudget();
+    }
+  }
+
+  /// Nomi dei negozi e dei prodotti già comprati. Se il server è vecchio,
+  /// resto senza: la lettura dello scontrino funziona lo stesso.
+  Future<void> _loadNames() async {
+    try {
+      final storeRows = await api.knownStores();
+      final productRows = await api.knownProducts();
+      final known = {
+        ...stores,
+        for (final row in storeRows)
+          if (row is Map && row['store'] is String) row['store'] as String,
+      };
+      stores = known.toList();
+      products = [
+        for (final row in productRows)
+          if (row is Map && row['name'] is String) row['name'] as String,
+      ];
+    } on ApiException {
+      // Senza nomi vecchi si legge lo stesso.
     }
   }
 
@@ -428,6 +461,10 @@ class AppState extends ChangeNotifier {
 
   Future<bool> setBudget(num amount, num startSpent) => run(() async {
         budget = await api.saveBudget(month, {'amount': amount, 'startSpent': startSpent});
+      });
+
+  Future<bool> setBudgetStartDay(int day) => run(() async {
+        await api.saveBudgetSettings(day);
       });
 
   Future<bool> addExpense(Map<String, dynamic> payload) => run(() async {

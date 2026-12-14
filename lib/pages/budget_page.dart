@@ -1,3 +1,6 @@
+import 'dart:io';
+import 'dart:ui' as ui;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
@@ -158,6 +161,20 @@ class _BudgetPageState extends State<BudgetPage> {
                         TextButton(onPressed: _editStart, child: const Text('Cambia')),
                       ],
                     ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            [
+                              'Riparte il giorno ${(budget['startDay'] as num?)?.toInt() ?? 1}',
+                              if (_periodText(budget).isNotEmpty) _periodText(budget),
+                            ].join(' · '),
+                            style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+                          ),
+                        ),
+                        TextButton(onPressed: _editStartDay, child: const Text('Cambia')),
+                      ],
+                    ),
                   ],
                 ),
               ),
@@ -295,6 +312,12 @@ class _BudgetPageState extends State<BudgetPage> {
     );
   }
 
+  String _itemsLine(List items) {
+    final names = [for (final name in items) '$name'];
+    if (names.length <= 4) return names.join(', ');
+    return '${names.take(4).join(', ')} e altri ${names.length - 4}';
+  }
+
   Widget _expensesCard(List<Map<String, dynamic>> expenses) {
     final scheme = Theme.of(context).colorScheme;
     final today = AppScope.of(context).day;
@@ -337,9 +360,14 @@ class _BudgetPageState extends State<BudgetPage> {
                     leading: Icon(_categoryIcon('${expense['category']}'), size: 20),
                     title: Text('${expense['store'] ?? 'Spesa'}'),
                     subtitle: Text(
-                      '${_categoryName('${expense['category']}')} · '
-                      '${expense['source'] == 'receipt' ? 'Scontrino' : 'A mano'}',
+                      [
+                        '${_categoryName('${expense['category']}')} · '
+                            '${expense['source'] == 'receipt' ? 'Scontrino' : 'A mano'}',
+                        if (expense['items'] is List && (expense['items'] as List).isNotEmpty)
+                          _itemsLine(expense['items'] as List),
+                      ].join('\n'),
                     ),
+                    isThreeLine: expense['items'] is List && (expense['items'] as List).isNotEmpty,
                     trailing: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -487,28 +515,90 @@ class _BudgetPageState extends State<BudgetPage> {
         await recognizer.close();
       }
       if (!mounted) return;
-      final merged = mergeReceiptRows([
-        for (final block in recognized.blocks)
-          for (final line in block.lines)
-            (
-              top: line.boundingBox.top,
-              bottom: line.boundingBox.bottom,
-              left: line.boundingBox.left,
-              text: line.text,
-            ),
-      ]);
-      final text = merged.isEmpty ? recognized.text : merged;
+      final rows = _receiptRows(recognized);
       setState(() => reading = false);
-      final parsed = parseReceipt(text);
+      final parsed = rows.isEmpty ? parseReceipt(recognized.text) : parseReceiptRows(rows);
+      final state = AppScope.of(context);
+      final lines = rows.isEmpty ? recognized.text.split('\n') : mergeReceiptRows(rows).split('\n');
+      final store = matchStore(lines, state.stores);
+
+      // I nomi dei prodotti stanno nella colonna di sinistra: la leggo da sola,
+      // così prezzi e IVA non sporcano l'elenco.
+      String? namesText;
+      try {
+        final namesImage = await _leftSide(file.path);
+        final namesRecognizer = TextRecognizer();
+        try {
+          namesText = (await namesRecognizer.processImage(namesImage)).text;
+        } finally {
+          await namesRecognizer.close();
+        }
+      } catch (_) {
+        namesText = null;
+      }
+      final products = parseReceiptItems(namesText == null ? lines : namesText.split('\n'));
       if (parsed.total == null) _snack('Non ho trovato il totale. Scrivilo tu.');
-      await _expenseDialog(receipt: parsed);
+      await _expenseDialog(receipt: parsed, storeName: store, products: products);
     } catch (_) {
       if (mounted) setState(() => reading = false);
       _snack('Non riesco a leggere lo scontrino.');
     }
   }
 
-  Future<void> _expenseDialog({Map<String, dynamic>? expense, ReceiptText? receipt}) async {
+  String _periodText(Map<String, dynamic> budget) {
+    final start = DateTime.tryParse('${budget['periodStart'] ?? ''}');
+    final end = DateTime.tryParse('${budget['periodEnd'] ?? ''}');
+    if (start == null || end == null) return '';
+    return '${dayLabel(_iso(start))} → ${dayLabel(_iso(end))}';
+  }
+
+  /// Il budget di solito riparte il primo del mese, ma puoi scegliere un altro giorno.
+  Future<void> _editStartDay() async {
+    final state = AppScope.of(context);
+    var day = (state.budget['startDay'] as num?)?.toInt() ?? 1;
+
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          title: const Text('Quando riparte il budget?'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('Giorno $day del mese'),
+              Slider(
+                value: day.toDouble(),
+                min: 1,
+                max: 28,
+                divisions: 27,
+                label: '$day',
+                onChanged: (value) => setDialogState(() => day = value.round()),
+              ),
+              Text(
+                'Il budget va dal giorno $day al giorno ${day == 1 ? 28 : day - 1} del mese dopo. '
+                'Non vado oltre il 28: il 29, 30 e 31 non ci sono in tutti i mesi.',
+                style: const TextStyle(fontSize: 12),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('Annulla')),
+            FilledButton(onPressed: () => Navigator.of(dialogContext).pop(true), child: const Text('Salva')),
+          ],
+        ),
+      ),
+    );
+    if (ok != true) return;
+    final done = await state.setBudgetStartDay(day);
+    if (!done) _snack(state.error ?? 'Giorno non salvato.');
+  }
+
+  Future<void> _expenseDialog({
+    Map<String, dynamic>? expense,
+    ReceiptText? receipt,
+    String? storeName,
+    List<String>? products,
+  }) async {
     final state = AppScope.of(context);
     final amountController = TextEditingController(
       text: expense != null
@@ -518,8 +608,10 @@ class _BudgetPageState extends State<BudgetPage> {
               : '',
     );
     final storeController = TextEditingController(
-      text: '${expense?['store'] ?? receipt?.store ?? ''}',
+      text: '${expense?['store'] ?? storeName ?? receipt?.store ?? ''}',
     );
+    final bought = products ??
+        [for (final name in (expense?['items'] as List<dynamic>? ?? const [])) '$name'];
 
     var category = '${expense?['category'] ?? 'food'}';
     var day = DateTime.tryParse('${expense?['day'] ?? state.day}') ?? DateTime.now();
@@ -552,6 +644,19 @@ class _BudgetPageState extends State<BudgetPage> {
                   textCapitalization: TextCapitalization.words,
                   decoration: const InputDecoration(labelText: 'Negozio', hintText: 'Facoltativo'),
                 ),
+                if (bought.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    'Comprato (${bought.length})',
+                    style: TextStyle(fontSize: 12, color: Theme.of(dialogContext).colorScheme.onSurfaceVariant),
+                  ),
+                  const SizedBox(height: 4),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    children: [for (final name in bought) Chip(label: Text(name), visualDensity: VisualDensity.compact)],
+                  ),
+                ],
                 const SizedBox(height: 12),
                 Wrap(
                   spacing: 8,
@@ -637,6 +742,7 @@ class _BudgetPageState extends State<BudgetPage> {
                         'store': store,
                         'category': category,
                         'day': dayIso,
+                        'items': bought,
                       };
 
                       final ok = expense == null
@@ -664,6 +770,53 @@ class _BudgetPageState extends State<BudgetPage> {
     amountController.dispose();
     storeController.dispose();
     if (result == true && mounted) _snack('Spesa salvata.');
+  }
+
+  /// Taglio la parte sinistra della foto: lì ci sono i nomi dei prodotti.
+  Future<InputImage> _leftSide(String path) async {
+    final codec = await ui.instantiateImageCodec(await File(path).readAsBytes());
+    final frame = await codec.getNextFrame();
+    final image = frame.image;
+    final width = (image.width * 0.62).round();
+
+    final recorder = ui.PictureRecorder();
+    Canvas(recorder).drawImage(image, Offset.zero, Paint());
+    final cropped = await recorder.endRecording().toImage(width, image.height);
+    final data = await cropped.toByteData(format: ui.ImageByteFormat.png);
+
+    final out = File('${Directory.systemTemp.path}/scontrino_nomi.png');
+    await out.writeAsBytes(data!.buffer.asUint8List());
+    return InputImage.fromFilePath(out.path);
+  }
+
+  /// Una riga per ogni parola letta: le colonne si uniscono per altezza.
+  /// Uso le parole, non le righe: ML Kit a volte unisce più righe in una.
+  List<TextRow> _receiptRows(RecognizedText recognized) {
+    final rows = <TextRow>[];
+    for (final block in recognized.blocks) {
+      for (final line in block.lines) {
+        if (line.elements.isEmpty) {
+          rows.add((
+            top: line.boundingBox.top,
+            bottom: line.boundingBox.bottom,
+            left: line.boundingBox.left,
+            right: line.boundingBox.right,
+            text: line.text,
+          ));
+          continue;
+        }
+        for (final element in line.elements) {
+          rows.add((
+            top: element.boundingBox.top,
+            bottom: element.boundingBox.bottom,
+            left: element.boundingBox.left,
+            right: element.boundingBox.right,
+            text: element.text,
+          ));
+        }
+      }
+    }
+    return rows;
   }
 
   bool _isDuplicate(num value, String store, String day) {

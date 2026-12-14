@@ -302,4 +302,19 @@ class Api {
   Future<Map<String, dynamic>> updateExpense(int id, Map<String, dynamic> payload) =>
       patchMap('/api/expenses/$id', payload);
   Future<void> deleteExpense(int id) => delete('/api/expenses/$id');
+
+  /// Giorno in cui riparte il budget (1–28).
+  Future<Map<String, dynamic>> saveBudgetSettings(int startDay) =>
+      patchMap('/api/budget-settings', {'startDay': startDay});
+
+  /// Nomi già visti negli scontrini vecchi.
+  Future<List<dynamic>> knownStores() async {
+    final data = await _request('GET', '/api/stores');
+    return data is List ? data : <dynamic>[];
+  }
+
+  Future<List<dynamic>> knownProducts() async {
+    final data = await _request('GET', '/api/products');
+    return data is List ? data : <dynamic>[];
+  }
 }

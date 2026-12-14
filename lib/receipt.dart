@@ -8,8 +8,10 @@ class ReceiptText {
   final String? store;
 }
 
-// Righe da non usare: non sono il totale pagato.
-final _ignore = RegExp(r'RESTO|CONTANTE|PAGATO|SCONTO|IVA|TOTALE\s+(ARTICOLI|PEZZI|ART)');
+// Righe che non sono il totale pagato: resto, contante, sconto, IVA.
+final _notMoney = RegExp(r'RESTO|CONTANTE|PAGATO|SCONTO|IVA');
+// "TOTALE ARTICOLI 12" è un conteggio, non soldi.
+final _notTotal = RegExp(r'TOTALE\s+(ARTICOLI|PEZZI|ART|IVA)');
 final _amountToken = RegExp(r'\d[\d.,]*\d|\d');
 final _hasLetters = RegExp(r'[A-Za-zÀ-ÿ]{3}');
 final _looksLikeDate = RegExp(r'\d{2}[/:.]\d{2}');
@@ -95,12 +97,14 @@ ReceiptText parseReceipt(String raw) {
       .where((line) => line.isNotEmpty)
       .toList();
 
-  // Ultima riga con TOTALE e un importo; "COMPLESSIVO" ha la precedenza.
+  // Riga del totale: prima "COMPLESSIVO", poi l'ultima con TOTALE e un importo.
+  // Anche "di cui IVA" sulla stessa riga va bene: conta il primo importo dopo
+  // TOTALE.
   double? total;
   double? last;
   for (final line in lines.reversed) {
     final upper = line.toUpperCase();
-    if (_ignore.hasMatch(upper)) continue;
+    if (_notTotal.hasMatch(upper)) continue;
     final value = _totalFromLine(upper);
     if (value == null) continue;
     last ??= value;
@@ -116,7 +120,7 @@ ReceiptText parseReceipt(String raw) {
     final tail = lines.length > 8 ? lines.sublist(lines.length - 8) : lines;
     for (final line in tail) {
       final upper = line.toUpperCase();
-      if (_ignore.hasMatch(upper)) continue;
+      if (_notMoney.hasMatch(upper) || _notTotal.hasMatch(upper)) continue;
       for (final value in _amounts(upper)) {
         if (total == null || value > total) total = value;
       }
@@ -142,7 +146,122 @@ ReceiptText parseReceipt(String raw) {
 }
 
 /// Un pezzo di testo letto dallo scontrino, con la sua posizione nella foto.
-typedef TextRow = ({double top, double bottom, double left, String text});
+typedef TextRow = ({double top, double bottom, double left, double right, String text});
+
+/// Totale letto dalla posizione: l'importo sulla stessa riga di TOTALE,
+/// il più vicino a destra. Così il contante più in basso non lo confonde.
+double? _totalNearLabel(List<TextRow> rows) {
+  ({bool clear, double gap, double value})? found;
+  for (final label in rows) {
+    final upper = label.text.toUpperCase();
+    // Solo "TOTALE", "TOT." e "COMPLESSIVO". "TOT.SC." è uno sconto.
+    final clear = upper.startsWith('COMPLES');
+    final total = clear || upper.startsWith('TOTALE') || (upper.startsWith('TOT.') && !upper.startsWith('TOT.SC'));
+    if (!total) continue;
+    if (_notTotal.hasMatch(upper)) continue;
+    final height = label.bottom - label.top;
+    final centerY = (label.top + label.bottom) / 2;
+
+    for (final row in rows) {
+      final value = _toDouble(row.text);
+      if (value == null || row.left < label.right) continue;
+      if (((row.top + row.bottom) / 2 - centerY).abs() > height * 0.6) continue;
+
+      final gap = row.left - label.right;
+      if (found == null || (clear && !found.clear) || (clear == found.clear && gap < found.gap)) {
+        found = (clear: clear, gap: gap, value: value);
+      }
+    }
+  }
+  return found?.value;
+}
+
+// Righe che non sono prodotti: totali, pagamenti, intestazioni.
+final _itemStop = RegExp(
+  r'TOTALE|RESTO|CONTANTE|PAGATO|PAGAMENTO|SCONTO|SUBTOTALE|IVA|DESCRIZIONE|DOCUMENTO|'
+  r'IMPORTO|GRAZIE|SCONTRINO|MATRICOLA|CASSA|TEL|P\.IVA|C\.F|VIA |NUMERO|DATA|VENTILAZIONE|'
+  r'VENDITA|PRESTAZIO|COMMERCIALE',
+);
+
+/// Cosa è stato comprato: i nomi delle righe, senza prezzi né IVA.
+List<String> parseReceiptItems(List<String> lines) {
+  final out = <String>[];
+  final seen = <String>{};
+
+  // I prodotti iniziano dopo la riga "DESCRIZIONE": prima c'è il negozio.
+  var start = 0;
+  for (var index = 0; index < lines.length; index += 1) {
+    if (lines[index].toUpperCase().contains('DESCRIZION')) {
+      start = index + 1;
+      break;
+    }
+  }
+
+  for (final line in lines.skip(start)) {
+    final text = line
+        .replaceAll(RegExp(r'\b\d{1,3},\d{2}\b'), ' ')
+        .replaceAll(RegExp(r'\b\d{1,2},\d\s*%'), ' ')
+        .replaceAll(RegExp(r'[€*]'), ' ')
+        .replaceAll(RegExp(r'\b(VI|AL)\b'), ' ')
+        .replaceAll(RegExp("[^\\w\\sÀ-ÿ.'-]"), ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+
+    if (text.length < 3 || text.length > 40) continue;
+    if (!_hasLetters.hasMatch(text)) continue;
+    if (_itemStop.hasMatch(text.toUpperCase())) continue;
+    if (_looksLikeDate.hasMatch(text)) continue;
+    if (!seen.add(text.toUpperCase())) continue;
+    out.add(text);
+    if (out.length >= 60) break;
+  }
+  return out;
+}
+
+String _plain(String value) => value
+    .toUpperCase()
+    .replaceAll(RegExp(r'[^A-Z0-9 ]'), ' ')
+    .replaceAll(RegExp(r'\s+'), ' ')
+    .trim();
+
+/// Negozio già visto, se lo scontrino lo contiene. Serve a correggere il nome
+/// letto dal logo (es. "weilll" diventa il negozio salvato prima).
+String? matchStore(List<String> lines, List<String> known) {
+  if (known.isEmpty) return null;
+  final text = _plain(lines.take(10).join(' '));
+  final joined = text.replaceAll(' ', '');
+  if (joined.isEmpty) return null;
+
+  String? best;
+  var bestScore = 0;
+  for (final store in known) {
+    final name = _plain(store);
+    final compact = name.replaceAll(' ', '');
+    if (compact.isEmpty) continue;
+
+    var score = 0;
+    if (compact.length >= 4 && joined.contains(compact)) {
+      score = 100 + compact.length; // nome intero nello scontrino
+    } else if (compact.length >= 5 && joined.contains(compact.substring(0, 5))) {
+      score = 50; // inizio del nome: "SOLE3" per Sole365
+    } else {
+      for (final word in name.split(' ')) {
+        if (word.length >= 4 && text.contains(word)) score += 10;
+      }
+    }
+    if (score > bestScore) {
+      bestScore = score;
+      best = store;
+    }
+  }
+  return bestScore >= 10 ? best : null;
+}
+
+/// Totale dalla posizione; se non lo trovo, dalle regole sul testo.
+ReceiptText parseReceiptRows(List<TextRow> rows) {
+  final byText = parseReceipt(mergeReceiptRows(rows));
+  return ReceiptText(total: _totalNearLabel(rows) ?? byText.total, store: byText.store);
+}
 
 /// Unisce i pezzi sulla stessa riga: i nomi sono a sinistra, gli importi a
 /// destra, e ML Kit li legge come due colonne.
