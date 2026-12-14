@@ -554,7 +554,8 @@ class _BudgetPageState extends State<BudgetPage> {
       // Se nome e prezzo non stanno sulla stessa riga, tengo almeno i nomi.
       final reads = priced.isEmpty ? [for (final name in names) ReceiptItem(name)] : priced;
       final cleaned = dropStoreLines(renameItems(reads, names), store ?? parsed.store);
-      final products = fillKnownPrices(cleaned, state.productPrices);
+      // Lo stesso prodotto letto due volte diventa una riga sola.
+      final products = fillKnownPrices(mergeSimilarProducts(cleaned), state.productPrices);
       if (parsed.total == null) _snack('Non ho trovato il totale. Scrivilo tu.');
       final chosen = await _expenseDialog(receipt: parsed, storeName: store, products: products);
 
@@ -647,14 +648,19 @@ class _BudgetPageState extends State<BudgetPage> {
     final items = <Map<String, dynamic>>[];
     if (products != null) {
       for (final product in products) {
-        items.add({'name': product.name, 'price': product.price, 'chosen': true});
+        items.add({
+          'name': product.name,
+          'price': product.price,
+          'chosen': true,
+          'copies': product.copies,
+        });
       }
     } else {
       for (final raw in (expense?['items'] as List<dynamic>? ?? const [])) {
         if (raw is Map) {
-          items.add({'name': '${raw['name'] ?? ''}', 'price': raw['price'], 'chosen': true});
+          items.add({'name': '${raw['name'] ?? ''}', 'price': raw['price'], 'chosen': true, 'copies': 1});
         } else if ('$raw'.trim().isNotEmpty) {
-          items.add({'name': '$raw', 'price': null, 'chosen': true});
+          items.add({'name': '$raw', 'price': null, 'chosen': true, 'copies': 1});
         }
       }
     }
@@ -862,18 +868,64 @@ class _BudgetPageState extends State<BudgetPage> {
             visualDensity: VisualDensity.compact,
             value: item['chosen'] == true,
             onChanged: (value) => setDialogState(() => item['chosen'] = value == true),
-            title: Text('${item['name']}'),
+            title: Text(
+              (item['copies'] as int? ?? 1) > 1
+                  ? '${item['name']} ×${item['copies']}'
+                  : '${item['name']}',
+            ),
             subtitle: item['price'] is num ? Text(euroText(item['price'] as num), style: small) : null,
-            secondary: IconButton(
-              tooltip: 'Correggi',
-              visualDensity: VisualDensity.compact,
-              onPressed: () => _editProduct(items, item, setDialogState),
-              icon: const Icon(Icons.edit_outlined, size: 18),
+            secondary: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if ((item['copies'] as int? ?? 1) > 1)
+                  IconButton(
+                    tooltip: 'Dividi: non è lo stesso prodotto',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () => _splitProduct(items, item, setDialogState),
+                    icon: const Icon(Icons.call_split, size: 18),
+                  ),
+                IconButton(
+                  tooltip: 'Correggi',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () => _editProduct(items, item, setDialogState),
+                  icon: const Icon(Icons.edit_outlined, size: 18),
+                ),
+              ],
             ),
           ),
         if (sum > 0) Text('Somma dei prezzi scelti: ${euroText(sum)}', style: small),
       ],
     );
+  }
+
+  /// Stacco una copia dal prodotto unito: torna una riga a sé, con il suo
+  /// prezzo. Serve quando l'unione era sbagliata.
+  void _splitProduct(
+    List<Map<String, dynamic>> items,
+    Map<String, dynamic> item,
+    StateSetter setDialogState,
+  ) {
+    final copies = (item['copies'] as int?) ?? 1;
+    if (copies < 2) return;
+
+    final price = item['price'];
+    double? each;
+    double? rest;
+    if (price is num) {
+      each = (price / copies * 100).round() / 100;
+      rest = ((price - each) * 100).round() / 100;
+    }
+
+    setDialogState(() {
+      item['copies'] = copies - 1;
+      item['price'] = rest;
+      items.add({
+        'name': '${item['name']}',
+        'price': each,
+        'chosen': item['chosen'],
+        'copies': 1,
+      });
+    });
   }
 
   Future<void> _editProduct(
@@ -931,10 +983,11 @@ class _BudgetPageState extends State<BudgetPage> {
     if (name.isEmpty) return;
     setDialogState(() {
       if (item == null) {
-        items.add({'name': name, 'price': saved['price'], 'chosen': true});
+        items.add({'name': name, 'price': saved['price'], 'chosen': true, 'copies': 1});
       } else {
         item['name'] = name;
         item['price'] = saved['price'];
+        item['copies'] = 1;
       }
     });
   }

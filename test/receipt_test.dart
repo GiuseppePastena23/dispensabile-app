@@ -232,6 +232,34 @@ void main() {
     expect(filled.single.price, isNull);
   });
 
+  test('stesso prodotto letto due volte: una riga e prezzi sommati', () {
+    final merged = mergeSimilarProducts([
+      const ReceiptItem('SDS FONDENTE 88%', 2.10),
+      const ReceiptItem('SDS FONDENTE 88 D', 2.10),
+    ]);
+    expect(merged.length, 1);
+    expect(merged.single.copies, 2);
+    expect(merged.single.price, 4.20);
+  });
+
+  test('prodotti diversi restano separati', () {
+    final merged = mergeSimilarProducts([
+      const ReceiptItem('PANE INTEGRALE', 1.80),
+      const ReceiptItem('LATTE PS 1L', 1.29),
+    ]);
+    expect(merged.length, 2);
+    expect(merged.every((item) => item.copies == 1), isTrue);
+  });
+
+  test('se il prezzo manca, l\'unione non inventa', () {
+    final merged = mergeSimilarProducts([
+      const ReceiptItem('SDS FONDENTE 88%'),
+      const ReceiptItem('SDS FONDENTE 88%'),
+    ]);
+    expect(merged.single.price, isNull);
+    expect(merged.single.copies, 2);
+  });
+
   test('il negozio non è un prodotto', () {
     final items = dropStoreLines(
       [const ReceiptItem('SUPERMERCATO ROSSI S.R.L.'), const ReceiptItem('PANE INTEGRALE', 1.8)],

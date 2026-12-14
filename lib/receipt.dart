@@ -188,10 +188,41 @@ final _longDigits = RegExp(r'\d{5,}');
 
 /// Un prodotto dello scontrino: nome e, se lo leggo, prezzo.
 class ReceiptItem {
-  const ReceiptItem(this.name, [this.price]);
+  const ReceiptItem(this.name, [this.price, this.copies = 1]);
 
   final String name;
   final double? price;
+
+  /// Quante volte lo stesso prodotto appare nello scontrino.
+  final int copies;
+}
+
+double _round2(double value) => (value * 100).round() / 100;
+
+/// Lo stesso prodotto letto due volte (nomi uguali o molto simili) diventa una
+/// riga sola, con la somma dei prezzi. Poi lo correggi se serve.
+List<ReceiptItem> mergeSimilarProducts(List<ReceiptItem> items) {
+  final out = <ReceiptItem>[];
+
+  for (final item in items) {
+    final index = out.indexWhere((other) => _nameScore(other.name, item.name) >= 0.8);
+    if (index < 0) {
+      out.add(item);
+      continue;
+    }
+
+    final other = out[index];
+    final price = other.price == null && item.price == null
+        ? null
+        : _round2((other.price ?? 0) + (item.price ?? 0));
+    out[index] = ReceiptItem(
+      item.name.length > other.name.length ? item.name : other.name,
+      price,
+      other.copies + item.copies,
+    );
+  }
+
+  return out;
 }
 
 // Ultimo importo della riga: di solito è il prezzo del prodotto.
