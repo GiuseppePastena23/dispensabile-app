@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api.dart';
@@ -12,6 +13,7 @@ String dayKey(DateTime date) => '${date.year}-${twoDigits(date.month)}-${twoDigi
 
 class AppState extends ChangeNotifier {
   late SharedPreferences prefs;
+  final _secure = const FlutterSecureStorage();
   late Api api;
 
   /// Sblocco rapido all'apertura: impronta, volto o PIN del telefono.
@@ -82,15 +84,36 @@ class AppState extends ChangeNotifier {
     font = prefs.getString('font') ?? 'system';
     textScale = prefs.getDouble('textScale') ?? 1.0;
     api = Api(baseUrl);
-    api.access = prefs.getString('access');
-    api.refresh = prefs.getString('refresh');
+    api.access = await _secure.read(key: 'access');
+    api.refresh = await _secure.read(key: 'refresh');
+    // Migrazione da SharedPreferences in chiaro.
+    final oldAccess = prefs.getString('access');
+    final oldRefresh = prefs.getString('refresh');
+    if (oldAccess != null && oldAccess.isNotEmpty && api.access == null) {
+      api.access = oldAccess;
+      await _secure.write(key: 'access', value: oldAccess);
+    }
+    if (oldRefresh != null && oldRefresh.isNotEmpty && api.refresh == null) {
+      api.refresh = oldRefresh;
+      await _secure.write(key: 'refresh', value: oldRefresh);
+    }
+    await prefs.remove('access');
+    await prefs.remove('refresh');
     api.onTokens = _saveTokens;
     await checkAuth();
   }
 
   Future<void> _saveTokens() async {
-    await prefs.setString('access', api.access ?? '');
-    await prefs.setString('refresh', api.refresh ?? '');
+    if (api.access == null || api.access!.isEmpty) {
+      await _secure.delete(key: 'access');
+    } else {
+      await _secure.write(key: 'access', value: api.access!);
+    }
+    if (api.refresh == null || api.refresh!.isEmpty) {
+      await _secure.delete(key: 'refresh');
+    } else {
+      await _secure.write(key: 'refresh', value: api.refresh!);
+    }
   }
 
   void handle(ApiException exception) {
@@ -492,8 +515,8 @@ class AppState extends ChangeNotifier {
     baseUrl = value.trim();
     await prefs.setString('baseUrl', baseUrl);
     api = Api(baseUrl);
-    api.access = prefs.getString('access');
-    api.refresh = prefs.getString('refresh');
+    api.access = await _secure.read(key: 'access');
+    api.refresh = await _secure.read(key: 'refresh');
     api.onTokens = _saveTokens;
     notifyListeners();
     await checkAuth();
