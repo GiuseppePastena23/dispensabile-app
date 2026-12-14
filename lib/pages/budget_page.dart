@@ -313,7 +313,17 @@ class _BudgetPageState extends State<BudgetPage> {
   }
 
   String _itemsLine(List items) {
-    final names = [for (final name in items) '$name'];
+    final names = <String>[];
+    for (final item in items) {
+      if (item is Map) {
+        final name = '${item['name'] ?? ''}'.trim();
+        if (name.isEmpty) continue;
+        final price = item['price'];
+        names.add(price is num && price > 0 ? '$name ${euroText(price)}' : name);
+      } else {
+        names.add('$item');
+      }
+    }
     if (names.length <= 4) return names.join(', ');
     return '${names.take(4).join(', ')} e altri ${names.length - 4}';
   }
@@ -536,7 +546,10 @@ class _BudgetPageState extends State<BudgetPage> {
       } catch (_) {
         namesText = null;
       }
-      final products = parseReceiptItems(namesText == null ? lines : namesText.split('\n'));
+      // I prezzi stanno nella riga intera; i nomi sono più puliti nel ritaglio.
+      final priced = parseReceiptProducts(lines);
+      final names = namesText == null ? const <String>[] : parseReceiptItems(namesText.split('\n'));
+      final products = names.isEmpty ? priced : mergeProductNames(names, priced);
       if (parsed.total == null) _snack('Non ho trovato il totale. Scrivilo tu.');
       await _expenseDialog(receipt: parsed, storeName: store, products: products);
     } catch (_) {
@@ -597,7 +610,7 @@ class _BudgetPageState extends State<BudgetPage> {
     Map<String, dynamic>? expense,
     ReceiptText? receipt,
     String? storeName,
-    List<String>? products,
+    List<ReceiptItem>? products,
   }) async {
     final state = AppScope.of(context);
     final amountController = TextEditingController(
@@ -610,8 +623,21 @@ class _BudgetPageState extends State<BudgetPage> {
     final storeController = TextEditingController(
       text: '${expense?['store'] ?? storeName ?? receipt?.store ?? ''}',
     );
-    final bought = products ??
-        [for (final name in (expense?['items'] as List<dynamic>? ?? const [])) '$name'];
+    // Prodotti della spesa: ognuno si può togliere o correggere prima di salvare.
+    final items = <Map<String, dynamic>>[];
+    if (products != null) {
+      for (final product in products) {
+        items.add({'name': product.name, 'price': product.price, 'chosen': true});
+      }
+    } else {
+      for (final raw in (expense?['items'] as List<dynamic>? ?? const [])) {
+        if (raw is Map) {
+          items.add({'name': '${raw['name'] ?? ''}', 'price': raw['price'], 'chosen': true});
+        } else if ('$raw'.trim().isNotEmpty) {
+          items.add({'name': '$raw', 'price': null, 'chosen': true});
+        }
+      }
+    }
 
     var category = '${expense?['category'] ?? 'food'}';
     var day = DateTime.tryParse('${expense?['day'] ?? state.day}') ?? DateTime.now();
@@ -644,19 +670,8 @@ class _BudgetPageState extends State<BudgetPage> {
                   textCapitalization: TextCapitalization.words,
                   decoration: const InputDecoration(labelText: 'Negozio', hintText: 'Facoltativo'),
                 ),
-                if (bought.isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    'Comprato (${bought.length})',
-                    style: TextStyle(fontSize: 12, color: Theme.of(dialogContext).colorScheme.onSurfaceVariant),
-                  ),
-                  const SizedBox(height: 4),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 4,
-                    children: [for (final name in bought) Chip(label: Text(name), visualDensity: VisualDensity.compact)],
-                  ),
-                ],
+                const SizedBox(height: 8),
+                _productsBlock(items, setDialogState),
                 const SizedBox(height: 12),
                 Wrap(
                   spacing: 8,
@@ -742,7 +757,14 @@ class _BudgetPageState extends State<BudgetPage> {
                         'store': store,
                         'category': category,
                         'day': dayIso,
-                        'items': bought,
+                        'items': [
+                          for (final item in items)
+                            if (item['chosen'] == true && '${item['name'] ?? ''}'.trim().isNotEmpty)
+                              {
+                                'name': '${item['name']}'.trim(),
+                                'price': item['price'] is num ? item['price'] : null,
+                              },
+                        ],
                       };
 
                       final ok = expense == null
@@ -770,6 +792,121 @@ class _BudgetPageState extends State<BudgetPage> {
     amountController.dispose();
     storeController.dispose();
     if (result == true && mounted) _snack('Spesa salvata.');
+  }
+
+  /// Elenco dei prodotti da controllare: spunta, prezzo e matita per correggere.
+  Widget _productsBlock(List<Map<String, dynamic>> items, StateSetter setDialogState) {
+    final scheme = Theme.of(context).colorScheme;
+    final small = TextStyle(fontSize: 12, color: scheme.onSurfaceVariant);
+
+    var sum = 0.0;
+    for (final item in items) {
+      final price = item['price'];
+      if (item['chosen'] == true && price is num) sum += price.toDouble();
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Text('Comprato (${items.length})', style: small),
+            const Spacer(),
+            IconButton(
+              tooltip: 'Aggiungi prodotto',
+              visualDensity: VisualDensity.compact,
+              onPressed: () => _editProduct(items, null, setDialogState),
+              icon: const Icon(Icons.add, size: 20),
+            ),
+          ],
+        ),
+        if (items.isEmpty)
+          Text('Nessun prodotto letto. Puoi aggiungerlo con +.', style: small)
+        else
+          Text('Togli la spunta a quello che non hai comprato.', style: small),
+        for (final item in items)
+          CheckboxListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            controlAffinity: ListTileControlAffinity.leading,
+            visualDensity: VisualDensity.compact,
+            value: item['chosen'] == true,
+            onChanged: (value) => setDialogState(() => item['chosen'] = value == true),
+            title: Text('${item['name']}'),
+            subtitle: item['price'] is num ? Text(euroText(item['price'] as num), style: small) : null,
+            secondary: IconButton(
+              tooltip: 'Correggi',
+              visualDensity: VisualDensity.compact,
+              onPressed: () => _editProduct(items, item, setDialogState),
+              icon: const Icon(Icons.edit_outlined, size: 18),
+            ),
+          ),
+        if (sum > 0) Text('Somma dei prezzi scelti: ${euroText(sum)}', style: small),
+      ],
+    );
+  }
+
+  Future<void> _editProduct(
+    List<Map<String, dynamic>> items,
+    Map<String, dynamic>? item,
+    StateSetter setDialogState,
+  ) async {
+    final nameController = TextEditingController(text: '${item?['name'] ?? ''}');
+    final price = item?['price'];
+    final priceController = TextEditingController(
+      text: price is num ? _inputText(price.toDouble()) : '',
+    );
+
+    final saved = await showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(item == null ? 'Aggiungi prodotto' : 'Correggi prodotto'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: nameController,
+              autofocus: true,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: const InputDecoration(labelText: 'Nome'),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: priceController,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(labelText: 'Prezzo (€)', hintText: 'Facoltativo'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Annulla'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(<String, dynamic>{
+              'name': nameController.text.trim(),
+              'price': double.tryParse(priceController.text.replaceAll(',', '.')),
+            }),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
+    nameController.dispose();
+    priceController.dispose();
+    if (saved == null) return;
+
+    final name = '${saved['name'] ?? ''}'.trim();
+    if (name.isEmpty) return;
+    setDialogState(() {
+      if (item == null) {
+        items.add({'name': name, 'price': saved['price'], 'chosen': true});
+      } else {
+        item['name'] = name;
+        item['price'] = saved['price'];
+      }
+    });
   }
 
   /// Taglio la parte sinistra della foto: lì ci sono i nomi dei prodotti.

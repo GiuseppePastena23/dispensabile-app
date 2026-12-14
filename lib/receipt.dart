@@ -183,9 +183,45 @@ final _itemStop = RegExp(
   r'VENDITA|PRESTAZIO|COMMERCIALE',
 );
 
-/// Cosa è stato comprato: i nomi delle righe, senza prezzi né IVA.
-List<String> parseReceiptItems(List<String> lines) {
-  final out = <String>[];
+/// Un prodotto dello scontrino: nome e, se lo leggo, prezzo.
+class ReceiptItem {
+  const ReceiptItem(this.name, [this.price]);
+
+  final String name;
+  final double? price;
+}
+
+// Ultimo importo della riga: di solito è il prezzo del prodotto.
+double? _lastAmount(String line) {
+  double? found;
+  for (final match in _amountToken.allMatches(line)) {
+    final value = _toDouble(match.group(0)!);
+    if (value != null) found = value;
+  }
+  return found;
+}
+
+// Nome pulito della riga, o null se non è un prodotto.
+String? _itemName(String line) {
+  final text = line
+      .replaceAll(RegExp(r'\b\d{1,3},\d{2}\b'), ' ')
+      .replaceAll(RegExp(r'\b\d{1,2},\d\s*%'), ' ')
+      .replaceAll(RegExp(r'[€*]'), ' ')
+      .replaceAll(RegExp(r'\b(VI|AL)\b'), ' ')
+      .replaceAll(RegExp("[^\\w\\sÀ-ÿ.'-]"), ' ')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
+
+  if (text.length < 3 || text.length > 40) return null;
+  if (!_hasLetters.hasMatch(text)) return null;
+  if (_itemStop.hasMatch(text.toUpperCase())) return null;
+  if (_looksLikeDate.hasMatch(text)) return null;
+  return text;
+}
+
+/// Cosa è stato comprato: nome e prezzo letti dalla stessa riga.
+List<ReceiptItem> parseReceiptProducts(List<String> lines) {
+  final out = <ReceiptItem>[];
   final seen = <String>{};
 
   // I prodotti iniziano dopo la riga "DESCRIZIONE": prima c'è il negozio.
@@ -198,22 +234,48 @@ List<String> parseReceiptItems(List<String> lines) {
   }
 
   for (final line in lines.skip(start)) {
-    final text = line
-        .replaceAll(RegExp(r'\b\d{1,3},\d{2}\b'), ' ')
-        .replaceAll(RegExp(r'\b\d{1,2},\d\s*%'), ' ')
-        .replaceAll(RegExp(r'[€*]'), ' ')
-        .replaceAll(RegExp(r'\b(VI|AL)\b'), ' ')
-        .replaceAll(RegExp("[^\\w\\sÀ-ÿ.'-]"), ' ')
-        .replaceAll(RegExp(r'\s+'), ' ')
-        .trim();
-
-    if (text.length < 3 || text.length > 40) continue;
-    if (!_hasLetters.hasMatch(text)) continue;
-    if (_itemStop.hasMatch(text.toUpperCase())) continue;
-    if (_looksLikeDate.hasMatch(text)) continue;
-    if (!seen.add(text.toUpperCase())) continue;
-    out.add(text);
+    final name = _itemName(line);
+    if (name == null) continue;
+    if (!seen.add(name.toUpperCase())) continue;
+    out.add(ReceiptItem(name, _lastAmount(line)));
     if (out.length >= 60) break;
+  }
+  return out;
+}
+
+/// Cosa è stato comprato: i nomi delle righe, senza prezzi né IVA.
+List<String> parseReceiptItems(List<String> lines) =>
+    [for (final item in parseReceiptProducts(lines)) item.name];
+
+/// Nomi letti dal ritaglio di sinistra, con il prezzo preso dalla riga intera.
+List<ReceiptItem> mergeProductNames(List<String> names, List<ReceiptItem> priced) {
+  if (names.isEmpty) return priced;
+  final left = [...priced];
+  final out = <ReceiptItem>[];
+
+  for (final name in names) {
+    final key = _plain(name);
+    var bestIndex = -1;
+    var bestScore = 0.0;
+    for (var index = 0; index < left.length; index += 1) {
+      final other = _plain(left[index].name);
+      if (key.isEmpty || other.isEmpty) continue;
+      var common = 0;
+      final shortest = key.length < other.length ? key.length : other.length;
+      while (common < shortest && key[common] == other[common]) {
+        common += 1;
+      }
+      final longest = key.length > other.length ? key.length : other.length;
+      final score = common / longest;
+      if (score > bestScore) {
+        bestScore = score;
+        bestIndex = index;
+      }
+    }
+
+    double? price;
+    if (bestIndex >= 0 && bestScore >= 0.5) price = left.removeAt(bestIndex).price;
+    out.add(ReceiptItem(name, price));
   }
   return out;
 }

@@ -125,6 +125,47 @@ void main() {
     expect(parseReceiptRows(rows).total, 5.05);
   });
 
+  test('prezzi dei prodotti dalla stessa riga', () {
+    final items = parseReceiptProducts([
+      'SUPERMERCATO ROSSI',
+      'DESCRIZIONE IVA PREZZO(E)',
+      'PANE INTEGRALE 1,80',
+      'LATTE PS 1L 1,29',
+      'TOTALE COMPLESSIVO 3,09',
+    ]);
+    expect(items.length, 2);
+    expect(items[0].name, 'PANE INTEGRALE');
+    expect(items[0].price, 1.80);
+    expect(items[1].name, 'LATTE PS 1L');
+    expect(items[1].price, 1.29);
+  });
+
+  test('prodotto senza prezzo: il prezzo resta vuoto', () {
+    final items = parseReceiptProducts(['DESCRIZIONE', 'PANE INTEGRALE']);
+    expect(items.single.name, 'PANE INTEGRALE');
+    expect(items.single.price, isNull);
+  });
+
+  test('con IVA sulla riga il prezzo è l\'ultimo importo', () {
+    final items = parseReceiptProducts(['DESCRIZIONE', 'PANE INTEGRALE 10,0% 1,80']);
+    expect(items.single.name, 'PANE INTEGRALE');
+    expect(items.single.price, 1.80);
+  });
+
+  test('nomi dal ritaglio: il prezzo arriva dalla riga intera', () {
+    final priced = [ReceiptItem('PANE INTEG 1,80', 1.80), ReceiptItem('LATTE PS 1L 1,29', 1.29)];
+    final merged = mergeProductNames(['PANE INTEGRALE', 'LATTE PS 1L'], priced);
+    expect(merged[0].name, 'PANE INTEGRALE');
+    expect(merged[0].price, 1.80);
+    expect(merged[1].price, 1.29);
+  });
+
+  test('nome senza corrispondenza: prezzo vuoto', () {
+    final merged = mergeProductNames(['DETERSIVO'], [ReceiptItem('PANE', 1.20)]);
+    expect(merged.single.name, 'DETERSIVO');
+    expect(merged.single.price, isNull);
+  });
+
   test('scontrino vero: riga unita da ML Kit, vale la posizione', () {
     final rows = <TextRow>[
       (top: 490, bottom: 504, left: 100, right: 180, text: 'TOTALE'),
