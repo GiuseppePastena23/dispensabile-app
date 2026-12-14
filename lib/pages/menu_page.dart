@@ -234,8 +234,10 @@ class _MealCard extends StatelessWidget {
                       children: [
                         Expanded(child: Text('${item['name']}')),
                         Text(
-                          '${gramsText((item['grams'] as num?) ?? 0)} · ${amountText((item['kcal'] as num?) ?? 0)} kcal',
-                          style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+                          '${gramsText((item['grams'] as num?) ?? 0)} · ${amountText((item['kcal'] as num?) ?? 0)} kcal\n'
+                          '${categoryName('${item['category']}')} · ${macrosLine(item['protein'] as num?, item['carbs'] as num?, item['fat'] as num?)}',
+                          textAlign: TextAlign.right,
+                          style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
                         ),
                       ],
                     ),
@@ -245,6 +247,7 @@ class _MealCard extends StatelessWidget {
                 Text(
                   'Totale ${amountText((plan?['kcal'] as num?) ?? 0)} kcal · '
                   '${amountText((plan?['protein'] as num?) ?? 0)} g proteine · '
+                  '${amountText((plan?['carbs'] as num?) ?? 0)} g carboidrati · '
                   '${amountText((plan?['fat'] as num?) ?? 0)} g grassi',
                   style: TextStyle(fontSize: 12, color: scheme.primary),
                 ),

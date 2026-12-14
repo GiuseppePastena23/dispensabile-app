@@ -57,6 +57,8 @@ class DiaryPage extends StatelessWidget {
               ),
             ),
           ),
+          if (state.diary['micros'] is Map<String, dynamic>)
+            _MicrosCard(micros: state.diary['micros'] as Map<String, dynamic>),
           const SizedBox(height: 12),
           if (entries.isEmpty)
             const Padding(
@@ -97,7 +99,8 @@ class DiaryPage extends StatelessWidget {
               ListTile(
                 title: Text('${entry['name']}'),
                 subtitle: Text(
-                  '${gramsText((entry['grams'] as num?) ?? 0)} · ${amountText(kcalOf(entry))} kcal',
+                  '${gramsText((entry['grams'] as num?) ?? 0)} · ${amountText(kcalOf(entry))} kcal · '
+                  '${macrosLine(macrosOf(entry)['protein'] as num?, macrosOf(entry)['carbs'] as num?, macrosOf(entry)['fat'] as num?)}',
                 ),
                 trailing: IconButton(
                   tooltip: 'Togli dal diario',
@@ -114,6 +117,48 @@ class DiaryPage extends StatelessWidget {
   void shiftDay(dynamic state, int delta) {
     final current = DateTime.tryParse(state.day) ?? DateTime.now();
     state.setDay(dayKey(current.add(Duration(days: delta))));
+  }
+}
+
+/// Riga con i micro-nutrienti del giorno, se ci sono.
+class _MicrosCard extends StatelessWidget {
+  const _MicrosCard({required this.micros});
+
+  final Map<String, dynamic> micros;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Micro-nutrienti di oggi', style: Theme.of(context).textTheme.titleSmall),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 16,
+              runSpacing: 6,
+              children: [
+                for (final entry in microLabels.entries)
+                  if (micros[entry.key] is num)
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(entry.value, style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant)),
+                        Text(
+                          '${amountText(micros[entry.key] as num)} mg',
+                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                        ),
+                      ],
+                    ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }
 

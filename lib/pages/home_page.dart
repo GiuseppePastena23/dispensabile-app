@@ -443,7 +443,10 @@ class _MenuCard extends StatelessWidget {
                       Text(
                         meal['plan'] == null
                             ? 'da generare'
-                            : '~${amountText((meal['plan']['kcal'] as num?) ?? 0)} kcal',
+                            : '~${amountText((meal['plan']['kcal'] as num?) ?? 0)} kcal · '
+                              'P ${amountText((meal['plan']['protein'] as num?) ?? 0)} · '
+                              'C ${amountText((meal['plan']['carbs'] as num?) ?? 0)} · '
+                              'G ${amountText((meal['plan']['fat'] as num?) ?? 0)}',
                         style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
                       ),
                     ],

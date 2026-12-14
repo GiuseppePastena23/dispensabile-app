@@ -5,6 +5,8 @@ import '../format.dart';
 import '../main.dart';
 import 'recipe_edit_page.dart';
 
+enum _RecipeSort { name, kcal, protein }
+
 class RecipesPage extends StatefulWidget {
   const RecipesPage({super.key});
 
@@ -16,6 +18,22 @@ class _RecipesPageState extends State<RecipesPage> {
   List<dynamic> recipes = <dynamic>[];
   bool loading = true;
   String? error;
+  _RecipeSort sort = _RecipeSort.name;
+
+  List<Map<String, dynamic>> get _sorted {
+    final list = recipes.whereType<Map<String, dynamic>>().toList();
+    Map<String, dynamic> per100(Map<String, dynamic> r) =>
+        (r['per100'] as Map<String, dynamic>?) ?? <String, dynamic>{};
+    switch (sort) {
+      case _RecipeSort.name:
+        list.sort((a, b) => '${a['name']}'.toLowerCase().compareTo('${b['name']}'.toLowerCase()));
+      case _RecipeSort.kcal:
+        list.sort((a, b) => ((per100(b)['kcal'] as num?) ?? 0).compareTo((per100(a)['kcal'] as num?) ?? 0));
+      case _RecipeSort.protein:
+        list.sort((a, b) => ((per100(b)['protein'] as num?) ?? 0).compareTo((per100(a)['protein'] as num?) ?? 0));
+    }
+    return list;
+  }
 
   @override
   void initState() {
@@ -121,6 +139,16 @@ class _RecipesPageState extends State<RecipesPage> {
       appBar: AppBar(
         title: const Text('Ricette'),
         actions: [
+          PopupMenuButton<_RecipeSort>(
+            icon: const Icon(Icons.sort),
+            tooltip: 'Ordina',
+            onSelected: (value) => setState(() => sort = value),
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: _RecipeSort.name, child: Text('Per nome')),
+              PopupMenuItem(value: _RecipeSort.kcal, child: Text('Per calorie')),
+              PopupMenuItem(value: _RecipeSort.protein, child: Text('Per proteine')),
+            ],
+          ),
           IconButton(onPressed: _create, icon: const Icon(Icons.add), tooltip: 'Nuova ricetta'),
         ],
       ),
@@ -135,16 +163,24 @@ class _RecipesPageState extends State<RecipesPage> {
                         child: Text('Nessuna ricetta. Creane una con il tasto +.', textAlign: TextAlign.center),
                       ),
                     )
-                  : ListView.separated(
+                  : Builder(
+                      builder: (context) {
+                        final shown = _sorted;
+                        return ListView.separated(
                       padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-                      itemCount: recipes.length,
+                      itemCount: shown.length,
                       separatorBuilder: (_, __) => const SizedBox(height: 8),
                       itemBuilder: (context, index) {
-                        final r = recipes[index] as Map<String, dynamic>;
+                        final r = shown[index];
+                        final per100 = (r['per100'] as Map<String, dynamic>?) ?? <String, dynamic>{};
                         return Card(
                           child: ListTile(
                             title: Text('${r['name']}'),
-                            subtitle: Text('Resa: ${r['yield_g']} g'),
+                            subtitle: Text(
+                              'Resa ${amountText(r['yield_g'] as num?)} g · '
+                              '${amountText(per100['kcal'] as num?)} kcal · '
+                              '${macrosLine(per100['protein'] as num?, per100['carbs'] as num?, per100['fat'] as num?)} / 100 g',
+                            ),
                             trailing: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
@@ -166,6 +202,8 @@ class _RecipesPageState extends State<RecipesPage> {
                               ],
                             ),
                           ),
+                        );
+                      },
                         );
                       },
                     ),

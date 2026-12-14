@@ -7,6 +7,36 @@ const mealNames = {
   'spuntino': 'Spuntino',
 };
 
+// Categoria dell'alimento. Il server la stima, l'utente può cambiarla.
+const categoryKeys = ['protein', 'carb', 'veg', 'fruit', 'dairy', 'nuts', 'fat', 'sweet', 'other'];
+
+const categoryNames = {
+  'protein': 'Proteico',
+  'carb': 'Carboidrato',
+  'veg': 'Contorno',
+  'fruit': 'Frutta',
+  'dairy': 'Latticino',
+  'nuts': 'Frutta secca',
+  'fat': 'Grasso',
+  'sweet': 'Dolce o topping',
+  'other': 'Altro',
+};
+
+String categoryName(String? key) => categoryNames[key ?? ''] ?? 'Altro';
+
+// Micro-nutrienti salvati da Open Food Facts (per 100 g).
+const microLabels = {
+  'calcium': 'Calcio',
+  'iron': 'Ferro',
+  'magnesium': 'Magnesio',
+  'potassium': 'Potassio',
+  'zinc': 'Zinco',
+  'vitamin-c': 'Vitamina C',
+};
+
+String macrosLine(num? protein, num? carbs, num? fat) =>
+    'P ${amountText(protein)} · C ${amountText(carbs)} · G ${amountText(fat)}';
+
 const _weekdays = ['Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab', 'Dom'];
 const _months = ['gen', 'feb', 'mar', 'apr', 'mag', 'giu', 'lug', 'ago', 'set', 'ott', 'nov', 'dic'];
 

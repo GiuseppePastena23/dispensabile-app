@@ -34,6 +34,7 @@ class _RecipeEditPageState extends State<RecipeEditPage> {
           'recipeId': it['recipe_id'],
           'name': it['name'] ?? 'Ingrediente',
           'grams': it['grams'],
+          'macros': it['macros'],
         });
       }
     }
@@ -241,13 +242,18 @@ class _RecipeEditPageState extends State<RecipeEditPage> {
               Card(
                 child: ListTile(
                   title: Text('${items[i]['name']}'),
-                  subtitle: Text('${gramsText(items[i]['grams'] as num)} g'),
+                  subtitle: Text(
+                    items[i]['macros'] is Map<String, dynamic>
+                        ? '${gramsText(items[i]['grams'] as num)} g · ${_macroLine(items[i]['macros'] as Map<String, dynamic>)}'
+                        : '${gramsText(items[i]['grams'] as num)} g',
+                  ),
                   trailing: IconButton(
                     icon: const Icon(Icons.close),
                     onPressed: () => setState(() => items.removeAt(i)),
                   ),
                 ),
               ),
+          if (widget.recipe != null) _RecipeNutrition(recipe: widget.recipe!),
           if (error != null) ...[
             const SizedBox(height: 12),
             Text(error!, style: TextStyle(color: scheme.error)),
@@ -261,6 +267,72 @@ class _RecipeEditPageState extends State<RecipeEditPage> {
           ),
         ],
       ),
+    );
+  }
+}
+
+String _macroLine(Map<String, dynamic> macros) =>
+    '${amountText(macros['kcal'] as num?)} kcal · ${macrosLine(macros['protein'] as num?, macros['carbs'] as num?, macros['fat'] as num?)}';
+
+class _RecipeNutrition extends StatelessWidget {
+  const _RecipeNutrition({required this.recipe});
+
+  final Map<String, dynamic> recipe;
+
+  @override
+  Widget build(BuildContext context) {
+    final per100 = (recipe['per100'] as Map<String, dynamic>?) ?? <String, dynamic>{};
+    final totals = (recipe['totals'] as Map<String, dynamic>?) ?? <String, dynamic>{};
+    final micros = (recipe['micros'] as Map<String, dynamic>?) ?? <String, dynamic>{};
+    final scheme = Theme.of(context).colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: 16),
+        Text('Valori della ricetta', style: Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height: 8),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Per 100 g', style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant)),
+                Text(_macroLine(per100), style: const TextStyle(fontWeight: FontWeight.bold)),
+                const SizedBox(height: 8),
+                Text(
+                  'Tutta la ricetta (resa ${amountText(recipe['yield_g'] as num?)} g)',
+                  style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+                ),
+                Text(_macroLine(totals), style: const TextStyle(fontWeight: FontWeight.bold)),
+                if (micros.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  Text('Micro-nutrienti (per 100 g)', style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant)),
+                  const SizedBox(height: 4),
+                  Wrap(
+                    spacing: 16,
+                    runSpacing: 6,
+                    children: [
+                      for (final entry in microLabels.entries)
+                        if (micros[entry.key] is num)
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(entry.value, style: const TextStyle(fontSize: 11)),
+                              Text(
+                                '${amountText(micros[entry.key] as num)} mg',
+                                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                              ),
+                            ],
+                          ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

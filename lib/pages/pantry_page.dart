@@ -6,7 +6,7 @@ import 'add_food_page.dart';
 import 'edit_food_page.dart';
 
 enum _PantryFilter { all, inStock, archive }
-enum _PantrySort { name, expiry, stock }
+enum _PantrySort { name, expiry, stock, protein, carbs, fat, kcal }
 
 class PantryPage extends StatefulWidget {
   const PantryPage({super.key});
@@ -63,6 +63,14 @@ class _PantryPageState extends State<PantryPage> {
           final sa = (a['stock_g'] as num?) ?? 0;
           final sb = (b['stock_g'] as num?) ?? 0;
           return sa.compareTo(sb);
+        case _PantrySort.protein:
+          return ((b['protein'] as num?) ?? 0).compareTo((a['protein'] as num?) ?? 0);
+        case _PantrySort.carbs:
+          return ((b['carbs'] as num?) ?? 0).compareTo((a['carbs'] as num?) ?? 0);
+        case _PantrySort.fat:
+          return ((b['fat'] as num?) ?? 0).compareTo((a['fat'] as num?) ?? 0);
+        case _PantrySort.kcal:
+          return ((b['kcal'] as num?) ?? 0).compareTo((a['kcal'] as num?) ?? 0);
       }
     });
 
@@ -132,6 +140,10 @@ class _PantryPageState extends State<PantryPage> {
                     const PopupMenuItem(value: _PantrySort.name, child: Text('Per nome')),
                     const PopupMenuItem(value: _PantrySort.expiry, child: Text('Per scadenza')),
                     const PopupMenuItem(value: _PantrySort.stock, child: Text('Per scorta')),
+                    const PopupMenuItem(value: _PantrySort.protein, child: Text('Per proteine')),
+                    const PopupMenuItem(value: _PantrySort.carbs, child: Text('Per carboidrati')),
+                    const PopupMenuItem(value: _PantrySort.fat, child: Text('Per grassi')),
+                    const PopupMenuItem(value: _PantrySort.kcal, child: Text('Per calorie')),
                   ],
                 ),
               ],
@@ -205,15 +217,25 @@ class _PantryPageState extends State<PantryPage> {
                       child: ListTile(
                         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
                         title: Text('${food['name']}'),
-                        subtitle: Text(
-                          [
-                            stock <= 0 ? 'In archivio' : gramsText(stock),
-                            if (food['brand'] != null && '${food['brand']}'.isNotEmpty) '${food['brand']}',
-                            if (nearestExpiry != null)
-                              'scade ${dayLabel(nearestExpiry)}',
-                            if (kcal != null) '${kcal} kcal/100g',
-                          ].join(' · '),
-                          style: expiryColor != null ? TextStyle(color: expiryColor) : null,
+                        isThreeLine: true,
+                        subtitle: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              [
+                                categoryName('${food['category']}'),
+                                stock <= 0 ? 'In archivio' : gramsText(stock),
+                                if (food['brand'] != null && '${food['brand']}'.isNotEmpty) '${food['brand']}',
+                                if (nearestExpiry != null) 'scade ${dayLabel(nearestExpiry)}',
+                              ].join(' · '),
+                              style: expiryColor != null ? TextStyle(color: expiryColor) : null,
+                            ),
+                            if (kcal != null)
+                              Text(
+                                '${macrosLine(food['protein'] as num?, food['carbs'] as num?, food['fat'] as num?)} · ${kcal} kcal/100g',
+                                style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
+                              ),
+                          ],
                         ),
                         leading: CircleAvatar(
                           backgroundColor: low
@@ -305,6 +327,15 @@ class _PantryPageState extends State<PantryPage> {
             Text('${food['name']}', style: Theme.of(sheetContext).textTheme.titleLarge),
             const SizedBox(height: 4),
             Text('In dispensa: ${gramsText((food['stock_g'] as num?) ?? 0)}'),
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Chip(
+                avatar: const Icon(Icons.label_outline, size: 16),
+                label: Text(categoryName('${food['category']}')),
+              ),
+            ),
+            _Nutrition(food: food),
             const SizedBox(height: 16),
             TextField(
               controller: grams,
@@ -563,5 +594,70 @@ class _PantryPageState extends State<PantryPage> {
     );
     gramsCtrl.dispose();
     pieceCtrl.dispose();
+  }
+}
+
+/// Tabella dei valori per 100 g, con i micro-nutrienti se ci sono.
+class _Nutrition extends StatelessWidget {
+  const _Nutrition({required this.food});
+
+  final Map<String, dynamic> food;
+
+  String _v(String key, [String unit = '']) {
+    final value = food[key] as num?;
+    if (value == null) return '—';
+    return '${amountText(value)}$unit';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final micros = (food['micros'] as Map<String, dynamic>?) ?? <String, dynamic>{};
+    final scheme = Theme.of(context).colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: 8),
+        Text('Valori per 100 g', style: Theme.of(context).textTheme.labelLarge),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 16,
+          runSpacing: 6,
+          children: [
+            _cell('kcal', _v('kcal')),
+            _cell('Proteine', _v('protein', ' g')),
+            _cell('Carboidrati', _v('carbs', ' g')),
+            _cell('Zuccheri', _v('sugars', ' g')),
+            _cell('Grassi', _v('fat', ' g')),
+            _cell('Saturi', _v('saturated_fat', ' g')),
+            _cell('Fibre', _v('fiber', ' g')),
+            _cell('Sale', _v('salt', ' g')),
+          ],
+        ),
+        if (micros.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Text('Micro-nutrienti (per 100 g)', style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant)),
+          const SizedBox(height: 4),
+          Wrap(
+            spacing: 16,
+            runSpacing: 6,
+            children: [
+              for (final entry in microLabels.entries)
+                if (micros[entry.key] is num)
+                  _cell(entry.value, '${amountText(micros[entry.key] as num)} mg'),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _cell(String label, String value) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: const TextStyle(fontSize: 11)),
+        Text(value, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+      ],
+    );
   }
 }

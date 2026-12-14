@@ -85,7 +85,9 @@ class _WeeklyMenuPageState extends State<WeeklyMenuPage> {
                                     child: Text(
                                       meal['plan'] == null
                                           ? 'da generare'
-                                          : '~${amountText((meal['plan']['kcal'] as num?) ?? 0)} kcal · ${(meal['plan']['protein'] as num?)?.toStringAsFixed(0) ?? '?'}g prot',
+                                          : '~${amountText((meal['plan']['kcal'] as num?) ?? 0)} kcal · '
+                                            '${(meal['plan']['protein'] as num?)?.toStringAsFixed(0) ?? '?'}g prot · '
+                                            '${(meal['plan']['carbs'] as num?)?.toStringAsFixed(0) ?? '?'}g carb',
                                       style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
                                     ),
                                   ),

@@ -23,9 +23,19 @@ class _EditFoodPageState extends State<EditFoodPage> {
   final carbs = TextEditingController();
   final fat = TextEditingController();
   final salt = TextEditingController();
+  final sugars = TextEditingController();
+  final saturatedFat = TextEditingController();
+  final fiber = TextEditingController();
+  final microCalcium = TextEditingController();
+  final microIron = TextEditingController();
+  final microMagnesium = TextEditingController();
+  final microPotassium = TextEditingController();
+  final microZinc = TextEditingController();
+  final microVitaminC = TextEditingController();
   final searchName = TextEditingController();
 
   String unit = 'g';
+  String category = '';
   bool loading = true;
   bool busy = false;
   bool advanced = false;
@@ -60,6 +70,11 @@ class _EditFoodPageState extends State<EditFoodPage> {
         carbs.text = food['carbs'] != null ? '${food['carbs']}' : '';
         fat.text = food['fat'] != null ? '${food['fat']}' : '';
         salt.text = food['salt'] != null ? '${food['salt']}' : '';
+        sugars.text = food['sugars'] != null ? '${food['sugars']}' : '';
+        saturatedFat.text = food['saturated_fat'] != null ? '${food['saturated_fat']}' : '';
+        fiber.text = food['fiber'] != null ? '${food['fiber']}' : '';
+        category = '${food['category'] ?? ''}';
+        _applyMicros(food['micros']);
         final tags = food['tags'];
         if (tags is List) {
           selectedTags.addAll(tags.map((t) => '$t'));
@@ -72,13 +87,47 @@ class _EditFoodPageState extends State<EditFoodPage> {
 
   @override
   void dispose() {
-    for (final controller in [name, barcode, pieceWeight, kcal, protein, carbs, fat, salt, searchName]) {
+    for (final controller in [
+      name, barcode, pieceWeight, kcal, protein, carbs, fat, salt, sugars, saturatedFat, fiber,
+      microCalcium, microIron, microMagnesium, microPotassium, microZinc, microVitaminC, searchName,
+    ]) {
       controller.dispose();
     }
     super.dispose();
   }
 
   double? get piece => double.tryParse(pieceWeight.text.replaceAll(',', '.'));
+
+  void _applyMicros(dynamic value) {
+    final micros = value is Map<String, dynamic> ? value : <String, dynamic>{};
+    void fill(TextEditingController controller, String key) {
+      final found = micros[key];
+      controller.text = found is num ? '$found' : '';
+    }
+
+    fill(microCalcium, 'calcium');
+    fill(microIron, 'iron');
+    fill(microMagnesium, 'magnesium');
+    fill(microPotassium, 'potassium');
+    fill(microZinc, 'zinc');
+    fill(microVitaminC, 'vitamin-c');
+  }
+
+  Map<String, dynamic> _microsPayload() {
+    final out = <String, dynamic>{};
+    void add(TextEditingController controller, String key) {
+      final value = double.tryParse(controller.text.replaceAll(',', '.'));
+      if (value != null) out[key] = value;
+    }
+
+    add(microCalcium, 'calcium');
+    add(microIron, 'iron');
+    add(microMagnesium, 'magnesium');
+    add(microPotassium, 'potassium');
+    add(microZinc, 'zinc');
+    add(microVitaminC, 'vitamin-c');
+    return out;
+  }
 
   Future<void> lookup() async {
     final code = barcode.text.replaceAll(RegExp(r'\D'), '');
@@ -98,6 +147,10 @@ class _EditFoodPageState extends State<EditFoodPage> {
         if (per100['carbs'] != null) carbs.text = '${per100['carbs']}';
         if (per100['fat'] != null) fat.text = '${per100['fat']}';
         if (per100['salt'] != null) salt.text = '${per100['salt']}';
+        if (per100['sugars'] != null) sugars.text = '${per100['sugars']}';
+        if (per100['saturatedFat'] != null) saturatedFat.text = '${per100['saturatedFat']}';
+        if (per100['fiber'] != null) fiber.text = '${per100['fiber']}';
+        _applyMicros(result['micros']);
         final packageGrams = result['packageGrams'] as num?;
         if (packageGrams != null && packageGrams > 0 && pieceWeight.text.isEmpty) {
           pieceWeight.text = packageGrams.round().toString();
@@ -146,6 +199,10 @@ class _EditFoodPageState extends State<EditFoodPage> {
     if (per100['carbs'] != null) carbs.text = '${per100['carbs']}';
     if (per100['fat'] != null) fat.text = '${per100['fat']}';
     if (per100['salt'] != null) salt.text = '${per100['salt']}';
+    if (per100['sugars'] != null) sugars.text = '${per100['sugars']}';
+    if (per100['saturatedFat'] != null) saturatedFat.text = '${per100['saturatedFat']}';
+    if (per100['fiber'] != null) fiber.text = '${per100['fiber']}';
+    _applyMicros(result['micros']);
     final packageGrams = result['packageGrams'] as num?;
     if (packageGrams != null && packageGrams > 0 && pieceWeight.text.isEmpty) {
       pieceWeight.text = packageGrams.round().toString();
@@ -188,6 +245,11 @@ class _EditFoodPageState extends State<EditFoodPage> {
       'carbs': carbs.text.trim(),
       'fat': fat.text.trim(),
       'salt': salt.text.trim(),
+      'sugars': sugars.text.trim(),
+      'saturatedFat': saturatedFat.text.trim(),
+      'fiber': fiber.text.trim(),
+      'micros': _microsPayload(),
+      'category': category,
       'tags': selectedTags.toList(),
     };
 
@@ -328,8 +390,61 @@ class _EditFoodPageState extends State<EditFoodPage> {
                 ],
               ),
               const SizedBox(height: 8),
-              TextField(controller: salt, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Sale')),
+              TextField(controller: salt, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Sale (g)')),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(child: TextField(controller: sugars, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Zuccheri (g)'))),
+                  const SizedBox(width: 8),
+                  Expanded(child: TextField(controller: saturatedFat, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Grassi saturi (g)'))),
+                ],
+              ),
+              const SizedBox(height: 8),
+              TextField(controller: fiber, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Fibre (g)')),
+              const SizedBox(height: 12),
+              Text('Micro-nutrienti (mg / 100 g)', style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant)),
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  Expanded(child: TextField(controller: microCalcium, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Calcio'))),
+                  const SizedBox(width: 8),
+                  Expanded(child: TextField(controller: microIron, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Ferro'))),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(child: TextField(controller: microMagnesium, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Magnesio'))),
+                  const SizedBox(width: 8),
+                  Expanded(child: TextField(controller: microPotassium, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Potassio'))),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(child: TextField(controller: microZinc, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Zinco'))),
+                  const SizedBox(width: 8),
+                  Expanded(child: TextField(controller: microVitaminC, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Vitamina C'))),
+                ],
+              ),
             ],
+          ),
+          const SizedBox(height: 12),
+          Text('Categoria', style: theme.textTheme.titleMedium),
+          const SizedBox(height: 4),
+          Text(
+            'Automatica: la stimo dal nome e dai valori. Puoi cambiarla.',
+            style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12),
+          ),
+          const SizedBox(height: 6),
+          DropdownButtonFormField<String>(
+            initialValue: category,
+            decoration: const InputDecoration(border: OutlineInputBorder()),
+            items: [
+              const DropdownMenuItem(value: '', child: Text('Automatica (stimata)')),
+              for (final key in categoryKeys) DropdownMenuItem(value: key, child: Text(categoryName(key))),
+            ],
+            onChanged: (value) => setState(() => category = value ?? ''),
           ),
           const SizedBox(height: 12),
           Text('Va bene per', style: theme.textTheme.titleMedium),
