@@ -188,11 +188,16 @@ class _AdminPageState extends State<AdminPage> {
         const SizedBox(height: 8),
         const Text('È il primo account. Da qui poi crei l\u2019utente che usa l\u2019app.'),
         const SizedBox(height: 12),
-        TextField(controller: name, decoration: const InputDecoration(labelText: 'Nome utente')),
+        TextField(
+          controller: name,
+          autofillHints: const [AutofillHints.newUsername],
+          decoration: const InputDecoration(labelText: 'Nome utente'),
+        ),
         const SizedBox(height: 8),
         TextField(
           controller: password,
           obscureText: true,
+          autofillHints: const [AutofillHints.newPassword],
           decoration: const InputDecoration(labelText: 'Password (almeno 8 caratteri)'),
         ),
         const SizedBox(height: 12),
@@ -202,11 +207,16 @@ class _AdminPageState extends State<AdminPage> {
   List<Widget> _loginForm(BuildContext context) => [
         Text('Entra come amministratore', style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: 12),
-        TextField(controller: name, decoration: const InputDecoration(labelText: 'Nome utente')),
+        TextField(
+          controller: name,
+          autofillHints: const [AutofillHints.username],
+          decoration: const InputDecoration(labelText: 'Nome utente'),
+        ),
         const SizedBox(height: 8),
         TextField(
           controller: password,
           obscureText: true,
+          autofillHints: const [AutofillHints.password],
           decoration: const InputDecoration(labelText: 'Password'),
           onSubmitted: (_) => _login(),
         ),
@@ -250,11 +260,16 @@ class _AdminPageState extends State<AdminPage> {
         const SizedBox(height: 16),
         Text('Nuovo utente', style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: 8),
-        TextField(controller: newName, decoration: const InputDecoration(labelText: 'Nome utente')),
+        TextField(
+          controller: newName,
+          autofillHints: const [AutofillHints.newUsername],
+          decoration: const InputDecoration(labelText: 'Nome utente'),
+        ),
         const SizedBox(height: 8),
         TextField(
           controller: newPassword,
           obscureText: true,
+          autofillHints: const [AutofillHints.newPassword],
           decoration: const InputDecoration(labelText: 'Password (almeno 8 caratteri)'),
         ),
         const SizedBox(height: 12),
