@@ -58,6 +58,16 @@ class AppState extends ChangeNotifier {
     return (targetState?['active'] as Map<String, dynamic>?) ?? <String, dynamic>{};
   }
 
+  Map<String, dynamic> get profile {
+    final targetState = health['target'] as Map<String, dynamic>?;
+    return (targetState?['profile'] as Map<String, dynamic>?) ?? <String, dynamic>{};
+  }
+
+  bool get needsOnboarding {
+    final p = profile;
+    return p['age'] == null && p['heightCm'] == null && p['weightKg'] == null;
+  }
+
   Map<String, dynamic> get totals =>
       (diary['totals'] as Map<String, dynamic>?) ?? <String, dynamic>{};
 
@@ -411,6 +421,28 @@ class AppState extends ChangeNotifier {
           'mode': 'manual',
           'manual': {'kcal': kcal, 'protein': protein, 'carbs': carbs, 'fat': fat},
         });
+        health = await api.health(day);
+      });
+
+  Future<bool> saveProfile({
+    required String sex,
+    required num age,
+    required num heightCm,
+    required num weightKg,
+    required String activity,
+    required String goal,
+  }) =>
+      run(() async {
+        await api.saveTarget({
+          'sex': sex,
+          'age': age,
+          'heightCm': heightCm,
+          'weightKg': weightKg,
+          'activity': activity,
+          'goal': goal,
+          'mode': 'auto',
+        });
+        await api.saveWeight(weightKg);
         health = await api.health(day);
       });
 

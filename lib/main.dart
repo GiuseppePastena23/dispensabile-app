@@ -8,6 +8,7 @@ import 'pages/recipes_page.dart';
 import 'pages/stats_page.dart';
 import 'pages/weekly_menu_page.dart';
 import 'pages/pantry_page.dart';
+import 'pages/onboarding_page.dart';
 import 'pages/settings_page.dart';
 import 'pages/shopping_page.dart';
 import 'notifications.dart';
@@ -70,7 +71,7 @@ class _SpesaAppState extends State<SpesaApp> {
             ),
             child: child!,
           ),
-          home: state.ready ? (state.locked ? const LockPage() : const Shell()) : const SplashPage(),
+          home: state.ready ? (state.locked ? const LockPage() : (state.needsOnboarding ? const OnboardingPage() : const Shell())) : const SplashPage(),
         ),
       ),
     );
