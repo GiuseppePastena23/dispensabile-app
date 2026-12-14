@@ -187,7 +187,7 @@ class Api {
 
   // Backup: scarica il database.
   Future<List<int>> backup() async {
-    final request = http.Request('GET', _uri('/api/admin/backup'));
+    final request = http.Request('GET', _uri('/api/backup'));
     if (access != null) request.headers['Authorization'] = 'Bearer $access';
     final response = await http.Response.fromStream(
       await _client.send(request).timeout(const Duration(seconds: 60)),
