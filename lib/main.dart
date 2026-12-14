@@ -59,13 +59,21 @@ class _SpesaAppState extends State<SpesaApp> {
             dark: false,
             palette: state.palette,
             autoSecondary: state.autoSecondary,
+            font: state.font,
           ),
           darkTheme: buildAppTheme(
             dark: true,
             palette: state.palette,
             autoSecondary: state.autoSecondary,
+            font: state.font,
           ),
           themeMode: state.mode,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              textScaler: TextScaler.linear(state.textScale.clamp(0.85, 1.3)),
+            ),
+            child: child!,
+          ),
           home: state.ready ? (state.locked ? const LockPage() : const Shell()) : const SplashPage(),
         ),
       ),

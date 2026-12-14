@@ -249,6 +249,33 @@ class _SettingsPageState extends State<SettingsPage> {
             selected: {state.mode},
             onSelectionChanged: (value) => state.setMode(value.first),
           ),
+          const SizedBox(height: 16),
+          Text('Font', style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 8),
+          DropdownButtonFormField<String>(
+            initialValue: state.font,
+            decoration: const InputDecoration(border: OutlineInputBorder()),
+            items: [
+              for (final f in appFonts)
+                DropdownMenuItem(value: f, child: Text(f == 'system' ? 'Predefinito' : f)),
+            ],
+            onChanged: (value) {
+              if (value != null) state.setFont(value);
+            },
+          ),
+          const SizedBox(height: 16),
+          Text('Dimensione testo', style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 8),
+          SegmentedButton<double>(
+            showSelectedIcon: false,
+            segments: const [
+              ButtonSegment(value: 0.9, label: Text('Piccolo')),
+              ButtonSegment(value: 1.0, label: Text('Normale')),
+              ButtonSegment(value: 1.15, label: Text('Grande')),
+            ],
+            selected: {state.textScale},
+            onSelectionChanged: (value) => state.setTextScale(value.first),
+          ),
           const SizedBox(height: 20),
           Text('Server', style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 8),

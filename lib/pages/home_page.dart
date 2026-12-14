@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../format.dart';
@@ -14,97 +15,214 @@ import 'add_food_page.dart';
 import 'menu_page.dart';
 import 'water_page.dart';
 
-class HomePage extends StatelessWidget {
+const _homeCardIds = <String>[
+  'expiry',
+  'water',
+  'summary',
+  'shortcuts',
+  'actions',
+  'more',
+  'menu',
+  'diary',
+];
+
+class HomePage extends StatefulWidget {
   const HomePage({super.key, required this.onNavigate});
 
   final ValueChanged<int> onNavigate;
 
   @override
+  State<HomePage> createState() => _HomePageState();
+}
+
+class _HomePageState extends State<HomePage> {
+  List<String> _order = List<String>.from(_homeCardIds);
+  bool _editing = false;
+  bool _loaded = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadOrder();
+  }
+
+  Future<void> _loadOrder() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final saved = prefs.getStringList('homeOrder');
+      if (saved != null && saved.isNotEmpty) {
+        // Keep only known ids, append missing ones.
+        final known = saved.where(_homeCardIds.contains).toList();
+        for (final id in _homeCardIds) {
+          if (!known.contains(id)) known.add(id);
+        }
+        _order = known;
+      }
+    } catch (_) {}
+    if (mounted) setState(() => _loaded = true);
+  }
+
+  Future<void> _saveOrder() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setStringList('homeOrder', _order);
+    } catch (_) {}
+  }
+
+  Widget _cardFor(String id) {
+    switch (id) {
+      case 'expiry':
+        return const _ExpiryAlertCard();
+      case 'water':
+        return _WaterCard(onOpen: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const WaterPage())));
+      case 'summary':
+        final state = AppScope.of(context);
+        final totals = state.totals;
+        final targetKcal = (state.target['kcal'] as num?) ?? 0;
+        return _SummaryCard(kcal: (totals['kcal'] as num?) ?? 0, targetKcal: targetKcal);
+      case 'shortcuts':
+        final state = AppScope.of(context);
+        return Row(
+          children: [
+            Expanded(
+              child: _Shortcut(
+                icon: Icons.kitchen_outlined,
+                title: 'Dispensa',
+                subtitle: '${state.pantryCount} alimenti',
+                onTap: () => widget.onNavigate(1),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: _Shortcut(
+                icon: Icons.shopping_cart_outlined,
+                title: 'Spesa',
+                subtitle: '${state.shoppingItems.length} voci · ${state.lowCount} sotto scorta',
+                onTap: () => widget.onNavigate(3),
+              ),
+            ),
+          ],
+        );
+      case 'actions':
+        return Row(
+          children: [
+            Expanded(
+              child: FilledButton.icon(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const AddFoodPage()),
+                ),
+                icon: const Icon(Icons.add),
+                label: const Text('Prodotto'),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: () => showAddMealSheet(context),
+                icon: const Icon(Icons.restaurant_outlined),
+                label: const Text('Pasto'),
+              ),
+            ),
+          ],
+        );
+      case 'more':
+        return Row(
+          children: [
+            Expanded(
+              child: _Shortcut(
+                icon: Icons.menu_book_outlined,
+                title: 'Ricette',
+                subtitle: 'Gestisci e cucina',
+                onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const RecipesPage())),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: _Shortcut(
+                icon: Icons.calendar_view_week_outlined,
+                title: 'Settimana',
+                subtitle: 'Menu 7 giorni',
+                onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const WeeklyMenuPage())),
+              ),
+            ),
+          ],
+        );
+      case 'menu':
+        return const _MenuCard();
+      case 'diary':
+        return _DiaryCard(onOpenDiary: () => widget.onNavigate(2));
+      default:
+        return const SizedBox.shrink();
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
-    final totals = state.totals;
-    final targetKcal = (state.target['kcal'] as num?) ?? 0;
+
+    if (!_loaded) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
+    final children = <Widget>[];
+    for (var i = 0; i < _order.length; i++) {
+      final id = _order[i];
+      final card = _cardFor(id);
+      // Skip empty expiry card to avoid gaps, but keep key.
+      children.add(
+        KeyedSubtree(
+          key: ValueKey(id),
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: _editing
+                ? Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(child: card),
+                      const SizedBox(width: 8),
+                      ReorderableDragStartListener(
+                        index: i,
+                        child: const Padding(
+                          padding: EdgeInsets.only(top: 12),
+                          child: Icon(Icons.drag_handle, size: 22),
+                        ),
+                      ),
+                    ],
+                  )
+                : card,
+          ),
+        ),
+      );
+    }
 
     return RefreshIndicator(
       onRefresh: state.refresh,
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+      child: Stack(
         children: [
-          _ExpiryAlertCard(),
-          const SizedBox(height: 12),
-          _WaterCard(onOpen: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const WaterPage()))),
-          const SizedBox(height: 12),
-          _SummaryCard(kcal: (totals['kcal'] as num?) ?? 0, targetKcal: targetKcal),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: _Shortcut(
-                  icon: Icons.kitchen_outlined,
-                  title: 'Dispensa',
-                  subtitle: '${state.pantryCount} alimenti',
-                  onTap: () => onNavigate(1),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: _Shortcut(
-                  icon: Icons.shopping_cart_outlined,
-                  title: 'Spesa',
-                  subtitle: '${state.shoppingItems.length} voci · ${state.lowCount} sotto scorta',
-                  onTap: () => onNavigate(3),
-                ),
-              ),
-            ],
+          ReorderableListView(
+            buildDefaultDragHandles: false,
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 80),
+            onReorder: _editing
+                ? (oldIndex, newIndex) {
+                    setState(() {
+                      if (newIndex > oldIndex) newIndex -= 1;
+                      final item = _order.removeAt(oldIndex);
+                      _order.insert(newIndex, item);
+                    });
+                    _saveOrder();
+                  }
+                : (_, __) {},
+            children: children,
           ),
-          const SizedBox(height: 16),
-          Row(
-            children: [
-              Expanded(
-                child: FilledButton.icon(
-                  onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => const AddFoodPage()),
-                  ),
-                  icon: const Icon(Icons.add),
-                  label: const Text('Prodotto'),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: () => showAddMealSheet(context),
-                  icon: const Icon(Icons.restaurant_outlined),
-                  label: const Text('Pasto'),
-                ),
-              ),
-            ],
+          Positioned(
+            right: 16,
+            bottom: 16,
+            child: FloatingActionButton.small(
+              heroTag: 'homeEdit',
+              onPressed: () => setState(() => _editing = !_editing),
+              child: Icon(_editing ? Icons.check : Icons.edit_outlined),
+            ),
           ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: _Shortcut(
-                  icon: Icons.menu_book_outlined,
-                  title: 'Ricette',
-                  subtitle: 'Gestisci e cucina',
-                  onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const RecipesPage())),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: _Shortcut(
-                  icon: Icons.calendar_view_week_outlined,
-                  title: 'Settimana',
-                  subtitle: 'Menu 7 giorni',
-                  onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const WeeklyMenuPage())),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          const _MenuCard(),
-          const SizedBox(height: 20),
-          _DiaryCard(onOpenDiary: () => onNavigate(2)),
         ],
       ),
     );

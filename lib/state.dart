@@ -45,6 +45,8 @@ class AppState extends ChangeNotifier {
   int secondaryIndex = 0;
   bool autoSecondary = true;
   ThemeMode mode = ThemeMode.system;
+  String font = 'system';
+  double textScale = 1.0;
   String baseUrl = '';
 
   Palette get palette => palettes[accentIndex];
@@ -83,6 +85,8 @@ class AppState extends ChangeNotifier {
     biometricUnlock = prefs.getBool('biometricUnlock') ?? false;
     secondaryIndex = prefs.getInt('secondary') ?? 0;
     autoSecondary = prefs.getBool('autoSecondary') ?? true;
+    font = prefs.getString('font') ?? 'system';
+    textScale = prefs.getDouble('textScale') ?? 1.0;
     final savedMode = prefs.getInt('mode');
     mode = savedMode == null || savedMode < 0 || savedMode > 2
         ? ThemeMode.system
@@ -532,6 +536,18 @@ class AppState extends ChangeNotifier {
   Future<void> setMode(ThemeMode value) async {
     mode = value;
     await prefs.setInt('mode', value.index);
+    notifyListeners();
+  }
+
+  Future<void> setFont(String value) async {
+    font = value;
+    await prefs.setString('font', value);
+    notifyListeners();
+  }
+
+  Future<void> setTextScale(double value) async {
+    textScale = value;
+    await prefs.setDouble('textScale', value);
     notifyListeners();
   }
 }
