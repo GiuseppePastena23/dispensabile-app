@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:local_auth/local_auth.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../format.dart';
@@ -92,6 +93,45 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   /// Obiettivo della giornata: serve al menu e alle barre di riepilogo.
+  /// Accendo o spengo lo sblocco rapido. Prima controllo che il telefono
+  /// abbia impronta o PIN, altrimenti non funziona.
+  Future<void> _toggleBiometric(bool value) async {
+    final state = AppScope.of(context);
+
+    void tell(String message) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    }
+
+    if (!value) {
+      await state.setBiometricUnlock(false);
+      tell('Sblocco rapido spento.');
+      return;
+    }
+    if (kIsWeb) {
+      tell('Sblocco rapido solo sul telefono.');
+      return;
+    }
+
+    var supported = false;
+    try {
+      supported = await LocalAuthentication().isDeviceSupported();
+    } catch (_) {
+      supported = false;
+    }
+    if (!supported) {
+      tell('Questo telefono non ha impronta o PIN impostati.');
+      return;
+    }
+    if (state.api.refresh == null) {
+      tell('Entra prima con nome utente e password.');
+      return;
+    }
+
+    await state.setBiometricUnlock(true);
+    tell('Sblocco rapido acceso. Alla prossima apertura ti chiedo impronta o PIN.');
+  }
+
   Future<void> _saveTarget() async {
     final state = AppScope.of(context);
     num read(TextEditingController controller) =>
@@ -290,6 +330,20 @@ class _SettingsPageState extends State<SettingsPage> {
                   FilledButton(onPressed: _saveTarget, child: const Text('Salva obiettivo')),
                 ],
               ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Text('Accesso', style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 8),
+          Card(
+            child: SwitchListTile(
+              title: const Text('Entra con impronta o PIN'),
+              subtitle: const Text(
+                "All'apertura sblocchi con l'impronta, il volto o il PIN del telefono. "
+                'Serve una sessione già aperta.',
+              ),
+              value: state.biometricUnlock,
+              onChanged: _toggleBiometric,
             ),
           ),
           const SizedBox(height: 16),

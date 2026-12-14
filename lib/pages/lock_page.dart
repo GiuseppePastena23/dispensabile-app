@@ -22,6 +22,21 @@ class _LockPageState extends State<LockPage> {
   final _auth = LocalAuthentication();
 
   @override
+  void initState() {
+    super.initState();
+    // Se lo sblocco rapido è acceso, chiedo subito impronta o PIN.
+    WidgetsBinding.instance.addPostFrameCallback((_) => autoUnlock());
+  }
+
+  /// Chiede una volta sola: se annulli, scrivi la password.
+  Future<void> autoUnlock() async {
+    if (!mounted || kIsWeb) return;
+    final state = AppScope.of(context);
+    if (!state.biometricUnlock || state.api.refresh == null) return;
+    await biometricLogin();
+  }
+
+  @override
   void dispose() {
     name.dispose();
     password.dispose();
@@ -59,9 +74,10 @@ class _LockPageState extends State<LockPage> {
       error = null;
     });
     try {
+      // biometricOnly: false vuol dire che vale anche il PIN del telefono.
       final ok = await _auth.authenticate(
-        localizedReason: 'Entra con impronta',
-        options: const AuthenticationOptions(biometricOnly: true, stickyAuth: true),
+        localizedReason: 'Sblocca Dispensabile',
+        options: const AuthenticationOptions(biometricOnly: false, stickyAuth: true),
       );
       if (!ok) {
         if (mounted) setState(() => busy = false);
@@ -142,7 +158,7 @@ class _LockPageState extends State<LockPage> {
                       OutlinedButton.icon(
                         onPressed: busy ? null : biometricLogin,
                         icon: const Icon(Icons.fingerprint),
-                        label: const Text('Entra con impronta'),
+                        label: const Text('Entra con impronta o PIN'),
                       ),
                       const SizedBox(height: 12),
                     ],

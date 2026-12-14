@@ -14,6 +14,9 @@ class AppState extends ChangeNotifier {
   late SharedPreferences prefs;
   late Api api;
 
+  /// Sblocco rapido all'apertura: impronta, volto o PIN del telefono.
+  bool biometricUnlock = false;
+
   bool ready = false;
   bool busy = false;
   bool locked = true;
@@ -77,6 +80,7 @@ class AppState extends ChangeNotifier {
     prefs = await SharedPreferences.getInstance();
     baseUrl = prefs.getString('baseUrl') ?? defaultBase;
     accentIndex = prefs.getInt('accent') ?? 0;
+    biometricUnlock = prefs.getBool('biometricUnlock') ?? false;
     secondaryIndex = prefs.getInt('secondary') ?? 0;
     autoSecondary = prefs.getBool('autoSecondary') ?? true;
     final savedMode = prefs.getInt('mode');
@@ -114,7 +118,9 @@ class AppState extends ChangeNotifier {
           final user = me['user'] as Map<String, dynamic>?;
           username = user?['username']?.toString();
           role = user?['role']?.toString();
-          locked = false;
+          // Con lo sblocco rapido acceso chiedo sempre impronta o PIN, anche
+          // se l'accesso è ancora valido.
+          locked = biometricUnlock;
         } on ApiException {
           locked = true;
         }
@@ -502,6 +508,12 @@ class AppState extends ChangeNotifier {
   Future<void> setAccent(int index) async {
     accentIndex = index;
     await prefs.setInt('accent', index);
+    notifyListeners();
+  }
+
+  Future<void> setBiometricUnlock(bool value) async {
+    biometricUnlock = value;
+    await prefs.setBool('biometricUnlock', value);
     notifyListeners();
   }
 
