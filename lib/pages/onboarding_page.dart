@@ -75,6 +75,9 @@ class _OnboardingPageState extends State<OnboardingPage> {
         activity: activity,
         goal: goal,
       );
+      try {
+        await state.refresh();
+      } catch (_) {}
       // Acqua consigliata: ~35 ml per kg.
       final water = (weight * 35).round();
       final target = state.target;

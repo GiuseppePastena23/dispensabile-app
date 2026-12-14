@@ -89,6 +89,11 @@ class AppState extends ChangeNotifier {
   Future<void> boot() async {
     prefs = await SharedPreferences.getInstance();
     baseUrl = prefs.getString('baseUrl') ?? defaultBase;
+    // Migrazione: il vecchio IP del Raspberry non esiste più.
+    if (baseUrl == 'http://192.168.1.108:3000') {
+      baseUrl = defaultBase;
+      await prefs.setString('baseUrl', baseUrl);
+    }
     biometricUnlock = prefs.getBool('biometricUnlock') ?? false;
     themeIndex = prefs.getInt('themeIndex') ?? 0;
     font = prefs.getString('font') ?? 'system';
@@ -442,7 +447,11 @@ class AppState extends ChangeNotifier {
           'goal': goal,
           'mode': 'auto',
         });
-        await api.saveWeight(weightKg);
+        try {
+          await api.saveWeight(weightKg);
+        } catch (_) {
+          // Il peso non blocca il calcolo del fabbisogno.
+        }
         health = await api.health(day);
       });
 
