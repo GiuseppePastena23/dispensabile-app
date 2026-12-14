@@ -368,6 +368,7 @@ class _BudgetPageState extends State<BudgetPage> {
                   ListTile(
                     dense: true,
                     contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                    onTap: () => _openPurchase(expense),
                     leading: Icon(_categoryIcon('${expense['category']}'), size: 20),
                     title: Text('${expense['store'] ?? 'Spesa'}'),
                     subtitle: Text(
@@ -895,6 +896,33 @@ class _BudgetPageState extends State<BudgetPage> {
           ),
         if (sum > 0) Text('Somma dei prezzi scelti: ${euroText(sum)}', style: small),
       ],
+    );
+  }
+
+  /// Riapro il riepilogo di un acquisto già salvato: da qui porto i prodotti
+  /// in dispensa anche giorni dopo.
+  void _openPurchase(Map<String, dynamic> expense) {
+    final items = <Map<String, dynamic>>[];
+    for (final raw in (expense['items'] as List<dynamic>? ?? const [])) {
+      if (raw is Map) {
+        items.add({'name': '${raw['name'] ?? ''}', 'price': raw['price']});
+      } else if ('$raw'.trim().isNotEmpty) {
+        items.add({'name': '$raw', 'price': null});
+      }
+    }
+    if (items.isEmpty) {
+      _snack('Questa spesa non ha prodotti salvati.');
+      return;
+    }
+
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => PurchasePage(
+          store: expense['store'] == null ? null : '${expense['store']}',
+          total: _num(expense['amount']),
+          items: items,
+        ),
+      ),
     );
   }
 
