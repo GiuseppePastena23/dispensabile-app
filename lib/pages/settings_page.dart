@@ -189,65 +189,28 @@ class _SettingsPageState extends State<SettingsPage> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
         children: [
-          Text('Colori', style: Theme.of(context).textTheme.titleMedium),
+          Text('Tema', style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 8),
           Card(
             child: Padding(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(12),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('Colore principale'),
+                  Text(
+                    'Scegli un tema completo: colori di sfondo, superficie e accento.',
+                    style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12),
+                  ),
                   const SizedBox(height: 10),
-                  Wrap(
-                    spacing: 10,
-                    runSpacing: 10,
-                    children: [
-                      for (var index = 0; index < palettes.length; index += 1)
-                        _ColorDot(
-                          color: palettes[index].accent,
-                          selected: state.accentIndex == index,
-                          onTap: () => state.setAccent(index),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Colore secondario automatico'),
-                    subtitle: const Text('Lo calcolo dal colore principale'),
-                    value: state.autoSecondary,
-                    onChanged: state.setAutoSecondary,
-                  ),
-                  if (!state.autoSecondary)
-                    Wrap(
-                      spacing: 10,
-                      runSpacing: 10,
-                      children: [
-                        for (var index = 0; index < palettes.length; index += 1)
-                          _ColorDot(
-                            color: palettes[index].secondary,
-                            selected: state.secondaryIndex == index,
-                            onTap: () => state.setSecondary(index),
-                          ),
-                      ],
+                  for (var index = 0; index < appThemes.length; index += 1)
+                    _ThemeTile(
+                      theme: appThemes[index],
+                      selected: state.themeIndex == index,
+                      onTap: () => state.setTheme(index),
                     ),
                 ],
               ),
             ),
-          ),
-          const SizedBox(height: 16),
-          Text('Aspetto', style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: 8),
-          SegmentedButton<ThemeMode>(
-            showSelectedIcon: false,
-            segments: const [
-              ButtonSegment(value: ThemeMode.light, label: Text('Chiaro')),
-              ButtonSegment(value: ThemeMode.dark, label: Text('Scuro')),
-              ButtonSegment(value: ThemeMode.system, label: Text('Automatico')),
-            ],
-            selected: {state.mode},
-            onSelectionChanged: (value) => state.setMode(value.first),
           ),
           const SizedBox(height: 16),
           Text('Font', style: Theme.of(context).textTheme.titleMedium),
@@ -477,36 +440,61 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 }
 
-class _ColorDot extends StatelessWidget {
-  const _ColorDot({required this.color, required this.selected, required this.onTap});
+class _ThemeTile extends StatelessWidget {
+  const _ThemeTile({required this.theme, required this.selected, required this.onTap});
 
-  final Color color;
+  final AppTheme theme;
   final bool selected;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
+    final scheme = theme.scheme;
     return InkWell(
-      customBorder: const CircleBorder(),
       onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
       child: Container(
-        width: 44,
-        height: 44,
+        margin: const EdgeInsets.only(bottom: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
         decoration: BoxDecoration(
-          color: color,
-          shape: BoxShape.circle,
+          color: selected ? scheme.primary.withValues(alpha: 0.12) : Colors.transparent,
+          borderRadius: BorderRadius.circular(12),
           border: Border.all(
-            color: selected ? Theme.of(context).colorScheme.onSurface : Colors.transparent,
-            width: 3,
+            color: selected ? scheme.primary : Theme.of(context).colorScheme.outlineVariant,
+            width: selected ? 2 : 1,
           ),
         ),
-        child: selected
-            ? Icon(
-                Icons.check,
-                size: 20,
-                color: color.computeLuminance() > 0.45 ? Colors.black87 : Colors.white,
-              )
-            : null,
+        child: Row(
+          children: [
+            // Anteprima colori
+            Container(
+              width: 28,
+              height: 28,
+              decoration: BoxDecoration(
+                color: scheme.surface,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: scheme.outlineVariant),
+              ),
+              child: Row(
+                children: [
+                  Expanded(child: Container(color: scheme.primary, margin: const EdgeInsets.all(4), width: 8, height: 8)),
+                  Expanded(child: Container(color: scheme.secondary, margin: const EdgeInsets.all(4), width: 8, height: 8)),
+                ],
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                theme.name,
+                style: TextStyle(
+                  fontWeight: selected ? FontWeight.bold : FontWeight.normal,
+                  color: selected ? scheme.primary : Theme.of(context).colorScheme.onSurface,
+                ),
+              ),
+            ),
+            if (selected) Icon(Icons.check, size: 18, color: scheme.primary),
+          ],
+        ),
       ),
     );
   }

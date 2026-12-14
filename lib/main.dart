@@ -56,18 +56,14 @@ class _SpesaAppState extends State<SpesaApp> {
           title: 'Spesa',
           debugShowCheckedModeBanner: false,
           theme: buildAppTheme(
-            dark: false,
-            palette: state.palette,
-            autoSecondary: state.autoSecondary,
+            theme: state.appTheme,
             font: state.font,
           ),
           darkTheme: buildAppTheme(
-            dark: true,
-            palette: state.palette,
-            autoSecondary: state.autoSecondary,
+            theme: state.appTheme,
             font: state.font,
           ),
-          themeMode: state.mode,
+          themeMode: state.appTheme.scheme.brightness == Brightness.dark ? ThemeMode.dark : ThemeMode.light,
           builder: (context, child) => MediaQuery(
             data: MediaQuery.of(context).copyWith(
               textScaler: TextScaler.linear(state.textScale.clamp(0.85, 1.3)),

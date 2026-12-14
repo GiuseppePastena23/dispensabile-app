@@ -41,16 +41,12 @@ class AppState extends ChangeNotifier {
   List<dynamic> recipes = <dynamic>[];
   bool offline = false;
 
-  int accentIndex = 0;
-  int secondaryIndex = 0;
-  bool autoSecondary = true;
-  ThemeMode mode = ThemeMode.system;
+  int themeIndex = 0;
   String font = 'system';
   double textScale = 1.0;
   String baseUrl = '';
 
-  Palette get palette => palettes[accentIndex];
-  Palette get secondaryPalette => palettes[secondaryIndex];
+  AppTheme get appTheme => appThemes[themeIndex.clamp(0, appThemes.length - 1)];
 
   Map<String, dynamic> get water =>
       (health['water'] as Map<String, dynamic>?) ?? <String, dynamic>{};
@@ -81,16 +77,10 @@ class AppState extends ChangeNotifier {
   Future<void> boot() async {
     prefs = await SharedPreferences.getInstance();
     baseUrl = prefs.getString('baseUrl') ?? defaultBase;
-    accentIndex = prefs.getInt('accent') ?? 0;
     biometricUnlock = prefs.getBool('biometricUnlock') ?? false;
-    secondaryIndex = prefs.getInt('secondary') ?? 0;
-    autoSecondary = prefs.getBool('autoSecondary') ?? true;
+    themeIndex = prefs.getInt('themeIndex') ?? 0;
     font = prefs.getString('font') ?? 'system';
     textScale = prefs.getDouble('textScale') ?? 1.0;
-    final savedMode = prefs.getInt('mode');
-    mode = savedMode == null || savedMode < 0 || savedMode > 2
-        ? ThemeMode.system
-        : ThemeMode.values[savedMode];
     api = Api(baseUrl);
     api.access = prefs.getString('access');
     api.refresh = prefs.getString('refresh');
@@ -509,9 +499,9 @@ class AppState extends ChangeNotifier {
     await checkAuth();
   }
 
-  Future<void> setAccent(int index) async {
-    accentIndex = index;
-    await prefs.setInt('accent', index);
+  Future<void> setTheme(int index) async {
+    themeIndex = index;
+    await prefs.setInt('themeIndex', index);
     notifyListeners();
   }
 
@@ -521,23 +511,7 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> setSecondary(int index) async {
-    secondaryIndex = index;
-    await prefs.setInt('secondary', index);
-    notifyListeners();
-  }
 
-  Future<void> setAutoSecondary(bool value) async {
-    autoSecondary = value;
-    await prefs.setBool('autoSecondary', value);
-    notifyListeners();
-  }
-
-  Future<void> setMode(ThemeMode value) async {
-    mode = value;
-    await prefs.setInt('mode', value.index);
-    notifyListeners();
-  }
 
   Future<void> setFont(String value) async {
     font = value;
