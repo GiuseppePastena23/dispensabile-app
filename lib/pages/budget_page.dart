@@ -546,10 +546,11 @@ class _BudgetPageState extends State<BudgetPage> {
       } catch (_) {
         namesText = null;
       }
-      // I prezzi stanno nella riga intera; i nomi sono più puliti nel ritaglio.
-      final priced = parseReceiptProducts(lines);
+      // Nome e prezzo stanno sulla stessa riga: vale la posizione. I nomi del
+      // ritaglio di sinistra sono più puliti: uso quelli, con gli stessi prezzi.
+      final priced = rows.isEmpty ? parseReceiptProducts(lines) : parseReceiptProductsFromRows(rows);
       final names = namesText == null ? const <String>[] : parseReceiptItems(namesText.split('\n'));
-      final products = names.isEmpty ? priced : mergeProductNames(names, priced);
+      final products = renameItems(priced, names);
       if (parsed.total == null) _snack('Non ho trovato il totale. Scrivilo tu.');
       await _expenseDialog(receipt: parsed, storeName: store, products: products);
     } catch (_) {

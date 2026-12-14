@@ -176,12 +176,15 @@ double? _totalNearLabel(List<TextRow> rows) {
   return found?.value;
 }
 
-// Righe che non sono prodotti: totali, pagamenti, intestazioni.
+// Righe che non sono prodotti: totali, pagamenti, carte fedeltà, intestazioni.
 final _itemStop = RegExp(
   r'TOTALE|RESTO|CONTANTE|PAGATO|PAGAMENTO|SCONTO|SUBTOTALE|IVA|DESCRIZIONE|DOCUMENTO|'
   r'IMPORTO|GRAZIE|SCONTRINO|MATRICOLA|CASSA|TEL|P\.IVA|C\.F|VIA |NUMERO|DATA|VENTILAZIONE|'
-  r'VENDITA|PRESTAZIO|COMMERCIALE',
+  r'VENDITA|PRESTAZIO|COMMERCIALE|CARTA|TESSERA|PUNTI|SALDO|CLIENTE|OPERATORE|BANCOMAT',
 );
+
+// Le carte fedeltà hanno numeri lunghi attaccati al nome.
+final _longDigits = RegExp(r'\d{5,}');
 
 /// Un prodotto dello scontrino: nome e, se lo leggo, prezzo.
 class ReceiptItem {
@@ -206,6 +209,7 @@ String? _itemName(String line) {
   final text = line
       .replaceAll(RegExp(r'\b\d{1,3},\d{2}\b'), ' ')
       .replaceAll(RegExp(r'\b\d{1,2},\d\s*%'), ' ')
+      .replaceAll(_longDigits, ' ')
       .replaceAll(RegExp(r'[€*]'), ' ')
       .replaceAll(RegExp(r'\b(VI|AL)\b'), ' ')
       .replaceAll(RegExp("[^\\w\\sÀ-ÿ.'-]"), ' ')
@@ -247,37 +251,101 @@ List<ReceiptItem> parseReceiptProducts(List<String> lines) {
 List<String> parseReceiptItems(List<String> lines) =>
     [for (final item in parseReceiptProducts(lines)) item.name];
 
-/// Nomi letti dal ritaglio di sinistra, con il prezzo preso dalla riga intera.
-List<ReceiptItem> mergeProductNames(List<String> names, List<ReceiptItem> priced) {
-  if (names.isEmpty) return priced;
-  final left = [...priced];
-  final out = <ReceiptItem>[];
+// Un importo da solo: "2,49". Non "10,0%" e non "3 x 1,20".
+final _priceOnly = RegExp(r'^\d{1,4}[.,]\d{2}$');
 
-  for (final name in names) {
-    final key = _plain(name);
-    var bestIndex = -1;
-    var bestScore = 0.0;
-    for (var index = 0; index < left.length; index += 1) {
-      final other = _plain(left[index].name);
-      if (key.isEmpty || other.isEmpty) continue;
-      var common = 0;
-      final shortest = key.length < other.length ? key.length : other.length;
-      while (common < shortest && key[common] == other[common]) {
-        common += 1;
-      }
-      final longest = key.length > other.length ? key.length : other.length;
-      final score = common / longest;
-      if (score > bestScore) {
-        bestScore = score;
-        bestIndex = index;
+/// Nome e prezzo dai pezzi letti: il prezzo è l'importo più vicino a destra,
+/// sulla stessa riga del nome. Così conta la posizione, non l'ordine.
+List<ReceiptItem> parseReceiptProductsFromRows(List<TextRow> rows) {
+  final lines = _mergedLines(rows);
+
+  final names = <String>[];
+  final tops = <double>[];
+  final rights = <double>[];
+  final heights = <double>[];
+  final prices = <double?>[];
+
+  // I prodotti iniziano dopo la riga "DESCRIZIONE": prima c'è il negozio.
+  double? descriptionTop;
+  for (final line in lines) {
+    if (line.text.toUpperCase().contains('DESCRIZION')) descriptionTop = line.top;
+  }
+
+  for (final line in lines) {
+    if (descriptionTop != null && line.top <= descriptionTop) continue;
+    final name = _itemName(line.text);
+    if (name == null) continue;
+    if (names.any((other) => other.toUpperCase() == name.toUpperCase())) continue;
+    names.add(name);
+    tops.add((line.top + line.bottom) / 2);
+    rights.add(line.right);
+    heights.add(line.bottom - line.top);
+    prices.add(_lastAmount(line.text));
+  }
+
+  // Importi da soli, in una colonna a destra dei nomi.
+  final amountCenter = <double>[];
+  final amountLeft = <double>[];
+  final amountValue = <double>[];
+  for (final row in rows) {
+    if (!_priceOnly.hasMatch(row.text.trim())) continue;
+    final value = _toDouble(row.text.trim());
+    if (value == null) continue;
+    amountCenter.add((row.top + row.bottom) / 2);
+    amountLeft.add(row.left);
+    amountValue.add(value);
+  }
+  final used = List<bool>.filled(amountValue.length, false);
+
+  for (var index = 0; index < names.length; index += 1) {
+    if (prices[index] != null) continue;
+    final limit = heights[index] > 18 ? heights[index] : 18;
+    var best = -1;
+    var bestGap = double.infinity;
+    for (var at = 0; at < amountValue.length; at += 1) {
+      if (used[at]) continue;
+      if (amountLeft[at] < rights[index]) continue;
+      final delta = (amountCenter[at] - tops[index]).abs();
+      if (delta > limit) continue;
+      if (delta < bestGap) {
+        bestGap = delta;
+        best = at;
       }
     }
-
-    double? price;
-    if (bestIndex >= 0 && bestScore >= 0.5) price = left.removeAt(bestIndex).price;
-    out.add(ReceiptItem(name, price));
+    if (best >= 0) {
+      used[best] = true;
+      prices[index] = amountValue[best];
+    }
   }
-  return out;
+
+  return [for (var index = 0; index < names.length; index += 1) ReceiptItem(names[index], prices[index])];
+}
+
+// Due nomi quasi uguali: stesso inizio per almeno metà.
+bool _similar(String first, String second) {
+  final left = _plain(first);
+  final right = _plain(second);
+  if (left.isEmpty || right.isEmpty) return false;
+  final shortest = left.length < right.length ? left.length : right.length;
+  var common = 0;
+  while (common < shortest && left[common] == right[common]) {
+    common += 1;
+  }
+  final longest = left.length > right.length ? left.length : right.length;
+  return common / longest >= 0.5;
+}
+
+/// Nomi del ritaglio di sinistra al posto dei nomi letti, ma con gli stessi
+/// prezzi. Vale solo se i prodotti sono gli stessi, uno per uno.
+List<ReceiptItem> renameItems(List<ReceiptItem> items, List<String> names) {
+  if (names.isEmpty || names.length != items.length) return items;
+  return [
+    for (var index = 0; index < items.length; index += 1)
+      ReceiptItem(
+        _similar(names[index], items[index].name) ? names[index] : items[index].name,
+        items[index].price,
+      ),
+  ];
 }
 
 String _plain(String value) => value
@@ -326,10 +394,13 @@ ReceiptText parseReceiptRows(List<TextRow> rows) {
 }
 
 /// Unisce i pezzi sulla stessa riga: i nomi sono a sinistra, gli importi a
-/// destra, e ML Kit li legge come due colonne.
-String mergeReceiptRows(List<TextRow> rows) {
+/// destra, e ML Kit li legge come due colonne. Tiene la banda verticale e il
+/// bordo destro: servono per cercare il prezzo.
+typedef MergedLine = ({double top, double bottom, double right, String text});
+
+List<MergedLine> _mergedLines(List<TextRow> rows) {
   final sorted = [...rows]..sort((a, b) => a.top.compareTo(b.top));
-  final lines = <String>[];
+  final lines = <MergedLine>[];
   var index = 0;
   while (index < sorted.length) {
     final group = [sorted[index]];
@@ -341,8 +412,16 @@ String mergeReceiptRows(List<TextRow> rows) {
       next += 1;
     }
     group.sort((a, b) => a.left.compareTo(b.left));
-    lines.add(group.map((row) => row.text).join(' '));
+    lines.add((
+      top: group.first.top,
+      bottom: bottom,
+      right: group.last.right,
+      text: group.map((row) => row.text).join(' '),
+    ));
     index = next;
   }
-  return lines.join('\n');
+  return lines;
 }
+
+String mergeReceiptRows(List<TextRow> rows) =>
+    _mergedLines(rows).map((line) => line.text).join('\n');

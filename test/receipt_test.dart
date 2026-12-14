@@ -152,18 +152,67 @@ void main() {
     expect(items.single.price, 1.80);
   });
 
-  test('nomi dal ritaglio: il prezzo arriva dalla riga intera', () {
-    final priced = [ReceiptItem('PANE INTEG 1,80', 1.80), ReceiptItem('LATTE PS 1L 1,29', 1.29)];
-    final merged = mergeProductNames(['PANE INTEGRALE', 'LATTE PS 1L'], priced);
-    expect(merged[0].name, 'PANE INTEGRALE');
-    expect(merged[0].price, 1.80);
-    expect(merged[1].price, 1.29);
+  test('nome e prezzo dalla stessa riga, con la posizione', () {
+    final rows = <TextRow>[
+      (top: 0, bottom: 12, left: 100, right: 220, text: 'SUPERMERCATO ROSSI'),
+      (top: 40, bottom: 52, left: 100, right: 300, text: 'DESCRIZIONE IVA PREZZO(E)'),
+      (top: 60, bottom: 72, left: 100, right: 240, text: 'PANE INTEGRALE'),
+      (top: 62, bottom: 74, left: 700, right: 760, text: '1,80'),
+      (top: 82, bottom: 94, left: 100, right: 200, text: 'LATTE PS'),
+      (top: 84, bottom: 96, left: 700, right: 760, text: '1,29'),
+      (top: 200, bottom: 212, left: 100, right: 280, text: 'TOTALE COMPLESSIVO'),
+      (top: 200, bottom: 212, left: 700, right: 760, text: '3,09'),
+    ];
+    final items = parseReceiptProductsFromRows(rows);
+    expect(items.length, 2);
+    expect(items[0].name, 'PANE INTEGRALE');
+    expect(items[0].price, 1.80);
+    expect(items[1].name, 'LATTE PS');
+    expect(items[1].price, 1.29);
   });
 
-  test('nome senza corrispondenza: prezzo vuoto', () {
-    final merged = mergeProductNames(['DETERSIVO'], [ReceiptItem('PANE', 1.20)]);
-    expect(merged.single.name, 'DETERSIVO');
-    expect(merged.single.price, isNull);
+  test('prezzo più in basso del nome: vale la posizione', () {
+    final rows = <TextRow>[
+      (top: 40, bottom: 52, left: 100, right: 300, text: 'DESCRIZIONE'),
+      (top: 60, bottom: 72, left: 100, right: 240, text: 'PANE INTEGRALE'),
+      (top: 74, bottom: 86, left: 700, right: 760, text: '1,80'),
+      (top: 200, bottom: 212, left: 100, right: 280, text: 'TOTALE COMPLESSIVO'),
+      (top: 200, bottom: 212, left: 700, right: 760, text: '3,09'),
+    ];
+    final items = parseReceiptProductsFromRows(rows);
+    expect(items.single.name, 'PANE INTEGRALE');
+    expect(items.single.price, 1.80);
+  });
+
+  test('il negozio sopra DESCRIZIONE non entra', () {
+    final rows = <TextRow>[
+      (top: 0, bottom: 12, left: 100, right: 240, text: 'Sole365'),
+      (top: 40, bottom: 52, left: 100, right: 300, text: 'DESCRIZIONE'),
+      (top: 60, bottom: 72, left: 100, right: 240, text: 'PANE'),
+      (top: 62, bottom: 74, left: 700, right: 760, text: '1,80'),
+    ];
+    expect(parseReceiptProductsFromRows(rows).single.name, 'PANE');
+  });
+
+  test('nome del ritaglio con lo stesso prezzo', () {
+    final renamed = renameItems(
+      [const ReceiptItem('PANE INTEGR', 1.80), const ReceiptItem('LATTE PS 1L', 1.29)],
+      ['PANE INTEGRALE', 'LATTE PS 1L'],
+    );
+    expect(renamed[0].name, 'PANE INTEGRALE');
+    expect(renamed[0].price, 1.80);
+    expect(renamed[1].price, 1.29);
+  });
+
+  test('se i nomi non combaciano, tengo quelli letti con i prezzi', () {
+    final renamed = renameItems([const ReceiptItem('PANE', 1.80)], ['LATTE']);
+    expect(renamed.single.name, 'PANE');
+    expect(renamed.single.price, 1.80);
+  });
+
+  test('riga della carta fedeltà non è un prodotto', () {
+    final items = parseReceiptProducts(['DESCRIZIONE', 'CARTA INSIEME 0227047238610', 'PANE 1,20']);
+    expect(items.map((item) => item.name).toList(), ['PANE']);
   });
 
   test('scontrino vero: riga unita da ML Kit, vale la posizione', () {
