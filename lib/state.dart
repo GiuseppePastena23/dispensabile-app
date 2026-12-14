@@ -65,7 +65,9 @@ class AppState extends ChangeNotifier {
 
   bool get needsOnboarding {
     final p = profile;
-    return p['age'] == null && p['heightCm'] == null && p['weightKg'] == null;
+    final profileEmpty = p['age'] == null && p['heightCm'] == null && p['weightKg'] == null;
+    final targetKcal = (target['kcal'] as num?) ?? 0;
+    return profileEmpty || targetKcal <= 0;
   }
 
   Map<String, dynamic> get totals =>
