@@ -163,7 +163,8 @@ class _AddFoodPageState extends State<AddFoodPage> {
       final lines = result.text.split('\n').map((l) => l.trim()).where((l) => l.isNotEmpty).toList();
       if (lines.isNotEmpty) {
         name.text = lines.first;
-        setState(() => info = 'Testo riconosciuto. Controlla e completa i valori.');
+        _fillMacros(result.text);
+        setState(() => info = 'Testo riconosciuto. Controlla i valori.');
       } else {
         setState(() => info = 'Nessun testo riconosciuto.');
       }
@@ -172,6 +173,41 @@ class _AddFoodPageState extends State<AddFoodPage> {
     } finally {
       if (mounted) setState(() => busy = false);
     }
+  }
+
+  /// Cerca un numero vicino a una parola chiave dell'etichetta.
+  double? _valueNear(String text, List<String> keys) {
+    final lower = text.toLowerCase();
+    for (final key in keys) {
+      final escaped = RegExp.escape(key);
+      final pattern = RegExp(
+        '([0-9]+(?:[.,][0-9]+)?)\\s*$escaped|$escaped\\s*([0-9]+(?:[.,][0-9]+)?)',
+      );
+      final match = pattern.firstMatch(lower);
+      final raw = match?.group(1) ?? match?.group(2);
+      final value = raw == null ? null : double.tryParse(raw.replaceAll(',', '.'));
+      if (value != null) return value;
+    }
+    return null;
+  }
+
+  /// Riempie calorie e macro dal testo letto sull'etichetta.
+  void _fillMacros(String text) {
+    final kcalValue = _valueNear(text, ['kcal']);
+    if (kcalValue != null) {
+      kcal.text = kcalValue.round().toString();
+    } else {
+      final kj = _valueNear(text, ['kj', 'kilojoule']);
+      if (kj != null) kcal.text = (kj / 4.184).round().toString();
+    }
+    final proteinValue = _valueNear(text, ['proteine', 'protein']);
+    if (proteinValue != null) protein.text = proteinValue.toString();
+    final carbsValue = _valueNear(text, ['carboidrati', 'carbohydrates']);
+    if (carbsValue != null) carbs.text = carbsValue.toString();
+    final fatValue = _valueNear(text, ['grassi', 'fat']);
+    if (fatValue != null) fat.text = fatValue.toString();
+    final saltValue = _valueNear(text, ['sale', 'salt']);
+    if (saltValue != null) salt.text = saltValue.toString();
   }
 
   Future<void> scanBarcode() async {
