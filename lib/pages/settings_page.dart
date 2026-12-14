@@ -233,7 +233,7 @@ class _SettingsPageState extends State<SettingsPage> {
             keyboardType: TextInputType.url,
             decoration: const InputDecoration(
               labelText: 'Indirizzo del server',
-              hintText: 'http://192.168.1.108:3000',
+              hintText: 'https://api.greenbottle.online',
               helperText: 'Sul web puoi lasciare vuoto: usa la stessa pagina.',
             ),
           ),

@@ -84,7 +84,7 @@ class AppState extends ChangeNotifier {
   bool get isToday => day == dayKey(DateTime.now());
   String get month => dayKey(DateTime.now()).substring(0, 7);
 
-  String get defaultBase => kIsWeb ? '' : 'http://192.168.1.108:3000';
+  String get defaultBase => kIsWeb ? '' : 'https://api.greenbottle.online';
 
   Future<void> boot() async {
     prefs = await SharedPreferences.getInstance();
