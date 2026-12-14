@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:image_picker/image_picker.dart';
@@ -41,6 +43,9 @@ class _AddFoodPageState extends State<AddFoodPage> {
 
   String unit = 'g';
   String category = '';
+  // Categoria stimata dal server: la mostro al posto di "stimata".
+  String? guessed;
+  Timer? guessTimer;
   bool opened = false;
   DateTime? expiry;
   String? info;
@@ -64,8 +69,40 @@ class _AddFoodPageState extends State<AddFoodPage> {
     });
   }
 
+  /// Chiedo al server che categoria esce dal nome, dopo una breve pausa.
+  void scheduleGuess() {
+    guessTimer?.cancel();
+    guessTimer = Timer(const Duration(milliseconds: 700), guessCategory);
+  }
+
+  Future<void> guessCategory() async {
+    final text = name.text.trim();
+    if (text.length < 3) {
+      if (mounted && guessed != null) setState(() => guessed = null);
+      return;
+    }
+    if (!mounted) return;
+
+    num? number(TextEditingController controller) =>
+        double.tryParse(controller.text.replaceAll(',', '.'));
+
+    try {
+      final key = await AppScope.of(context).api.guessCategory(
+            text,
+            kcal: number(kcal),
+            protein: number(protein),
+            carbs: number(carbs),
+            fat: number(fat),
+          );
+      if (mounted && key != null) setState(() => guessed = key);
+    } on ApiException {
+      // Senza risposta resta "Automatica (stimata)".
+    }
+  }
+
   @override
   void dispose() {
+    guessTimer?.cancel();
     for (final controller in [
       name, barcode, amount, pieceWeight, kcal, protein, carbs, fat, salt, sugars, saturatedFat, fiber,
       microCalcium, microIron, microMagnesium, microPotassium, microZinc, microVitaminC, searchName,
@@ -76,6 +113,15 @@ class _AddFoodPageState extends State<AddFoodPage> {
   }
 
   double? get piece => double.tryParse(pieceWeight.text.replaceAll(',', '.'));
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Il nome cambia: la categoria stimata si aggiorna da sola.
+    name.removeListener(scheduleGuess);
+    name.addListener(scheduleGuess);
+    scheduleGuess();
+  }
 
   Future<void> lookup() async {
     final code = barcode.text.replaceAll(RegExp(r'\D'), '');
@@ -677,7 +723,9 @@ class _AddFoodPageState extends State<AddFoodPage> {
           Text('Categoria', style: theme.textTheme.titleMedium),
           const SizedBox(height: 4),
           Text(
-            'Automatica: la stimo dal nome e dai valori. Puoi cambiarla.',
+            guessed == null
+                ? 'Automatica: la stimo dal nome e dai valori. Puoi cambiarla.'
+                : 'Categoria stimata: ${categoryName(guessed)}. Puoi cambiarla.',
             style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12),
           ),
           const SizedBox(height: 6),
@@ -685,7 +733,10 @@ class _AddFoodPageState extends State<AddFoodPage> {
             initialValue: category,
             decoration: const InputDecoration(border: OutlineInputBorder()),
             items: [
-              const DropdownMenuItem(value: '', child: Text('Automatica (stimata)')),
+              DropdownMenuItem(
+                value: '',
+                child: Text(guessed == null ? 'Automatica (stimata)' : 'Automatica (${categoryName(guessed)})'),
+              ),
               for (final key in categoryKeys) DropdownMenuItem(value: key, child: Text(categoryName(key))),
             ],
             onChanged: (value) => setState(() => category = value ?? ''),

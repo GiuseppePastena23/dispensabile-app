@@ -307,6 +307,20 @@ class Api {
   Future<Map<String, dynamic>> saveBudgetSettings(int startDay) =>
       patchMap('/api/budget-settings', {'startDay': startDay});
 
+  /// Categoria stimata dal server: la mostro nel form del nuovo prodotto,
+  /// così vedi subito se è giusta.
+  Future<String?> guessCategory(String name, {num? kcal, num? protein, num? carbs, num? fat}) async {
+    final data = await getMap('/api/category/guess', query: {
+      'name': name,
+      if (kcal != null) 'kcal': '$kcal',
+      if (protein != null) 'protein': '$protein',
+      if (carbs != null) 'carbs': '$carbs',
+      if (fat != null) 'fat': '$fat',
+    });
+    final key = data['category'];
+    return key is String ? key : null;
+  }
+
   /// Nomi già visti negli scontrini vecchi.
   Future<List<dynamic>> knownStores() async {
     final data = await _request('GET', '/api/stores');
