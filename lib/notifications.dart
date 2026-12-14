@@ -9,6 +9,10 @@ class AppNotifications {
   static Future<void> init() async {
     if (_ready) return;
     tzdata.initializeTimeZones();
+    // Il fuso orario del telefono non viene letto da solo: uso l'ora italiana.
+    try {
+      tz.setLocalLocation(tz.getLocation('Europe/Rome'));
+    } catch (_) {}
     const android = AndroidInitializationSettings('@mipmap/ic_launcher');
     const settings = InitializationSettings(android: android);
     await _plugin.initialize(settings);

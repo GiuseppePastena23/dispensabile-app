@@ -166,6 +166,7 @@ class _RecurringMealsPageState extends State<RecurringMealsPage> {
     );
     grams.dispose();
     if (amount == null || amount <= 0) return;
+    if (!mounted) return;
 
     try {
       await AppScope.of(context).api.addTemplateItem(
