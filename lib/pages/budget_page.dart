@@ -551,7 +551,10 @@ class _BudgetPageState extends State<BudgetPage> {
       // ritaglio di sinistra sono più puliti: uso quelli, con gli stessi prezzi.
       final priced = rows.isEmpty ? parseReceiptProducts(lines) : parseReceiptProductsFromRows(rows);
       final names = namesText == null ? const <String>[] : parseReceiptItems(namesText.split('\n'));
-      final products = fillKnownPrices(renameItems(priced, names), state.productPrices);
+      // Se nome e prezzo non stanno sulla stessa riga, tengo almeno i nomi.
+      final reads = priced.isEmpty ? [for (final name in names) ReceiptItem(name)] : priced;
+      final cleaned = dropStoreLines(renameItems(reads, names), store ?? parsed.store);
+      final products = fillKnownPrices(cleaned, state.productPrices);
       if (parsed.total == null) _snack('Non ho trovato il totale. Scrivilo tu.');
       await _expenseDialog(receipt: parsed, storeName: store, products: products);
     } catch (_) {

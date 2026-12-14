@@ -152,6 +152,14 @@ void main() {
     expect(items.single.price, 1.80);
   });
 
+  test('due righe che si toccano appena non si uniscono', () {
+    final rows = <TextRow>[
+      (top: 0, bottom: 30, left: 0, right: 200, text: 'PANE INTEGRALE'),
+      (top: 28, bottom: 58, left: 0, right: 200, text: 'LATTE PS 1L'),
+    ];
+    expect(mergeReceiptRows(rows), 'PANE INTEGRALE\nLATTE PS 1L');
+  });
+
   test('nome e prezzo dalla stessa riga, con la posizione', () {
     final rows = <TextRow>[
       (top: 0, bottom: 12, left: 100, right: 220, text: 'SUPERMERCATO ROSSI'),
@@ -222,6 +230,14 @@ void main() {
   test('nome diverso: nessun prezzo ricordato', () {
     final filled = fillKnownPrices([const ReceiptItem('DETERSIVO')], {'PANE': 1.20});
     expect(filled.single.price, isNull);
+  });
+
+  test('il negozio non è un prodotto', () {
+    final items = dropStoreLines(
+      [const ReceiptItem('SUPERMERCATO ROSSI S.R.L.'), const ReceiptItem('PANE INTEGRALE', 1.8)],
+      'SUPERMERCATO ROSSI',
+    );
+    expect(items.single.name, 'PANE INTEGRALE');
   });
 
   test('riga della carta fedeltà non è un prodotto', () {

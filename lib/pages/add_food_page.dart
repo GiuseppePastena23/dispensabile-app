@@ -142,8 +142,18 @@ class _AddFoodPageState extends State<AddFoodPage> {
       searchResults = <Map<String, dynamic>>[];
     });
     try {
-      final result = await state.api.offSearch(term);
-      final results = (result['results'] as List<dynamic>?) ?? <dynamic>[];
+      var result = await state.api.offSearch(term);
+      var results = (result['results'] as List<dynamic>?) ?? <dynamic>[];
+
+      // La frase intera spesso non dà nulla: riprovo con la prima parola.
+      if (results.isEmpty && term.contains(' ')) {
+        final short = term.split(RegExp(r'\s+')).first;
+        if (short.length >= 3) {
+          result = await state.api.offSearch(short);
+          results = (result['results'] as List<dynamic>?) ?? <dynamic>[];
+        }
+      }
+
       setState(() {
         searchResults = results.whereType<Map<String, dynamic>>().toList();
         if (searchResults.isEmpty) {

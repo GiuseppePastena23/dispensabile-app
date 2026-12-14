@@ -337,6 +337,13 @@ double _nameScore(String first, String second) {
 
 bool _similar(String first, String second) => _nameScore(first, second) >= 0.5;
 
+/// Il nome del negozio non è un prodotto: lo tolgo dall'elenco.
+List<ReceiptItem> dropStoreLines(List<ReceiptItem> items, String? store) {
+  final name = (store ?? '').trim();
+  if (name.isEmpty) return items;
+  return [for (final item in items) if (!_similar(item.name, name)) item];
+}
+
 /// Prezzi già visti per prodotti simili: li propongo dove lo scontrino non li
 /// dà. Il prezzo lo correggi sempre nella finestra della spesa.
 List<ReceiptItem> fillKnownPrices(List<ReceiptItem> items, Map<String, double> known) {
@@ -430,16 +437,23 @@ List<MergedLine> _mergedLines(List<TextRow> rows) {
   var index = 0;
   while (index < sorted.length) {
     final group = [sorted[index]];
+    final top = sorted[index].top;
     var bottom = sorted[index].bottom;
     var next = index + 1;
-    while (next < sorted.length && sorted[next].top < bottom) {
-      group.add(sorted[next]);
-      if (sorted[next].bottom > bottom) bottom = sorted[next].bottom;
+    while (next < sorted.length) {
+      final row = sorted[next];
+      // Unisco solo se le due righe si sovrappongono davvero: così un riquadro
+      // alto non si porta dietro la riga dopo.
+      final overlap = (row.bottom < bottom ? row.bottom : bottom) - (row.top > top ? row.top : top);
+      final shortest = row.bottom - row.top < bottom - top ? row.bottom - row.top : bottom - top;
+      if (overlap < shortest * 0.4) break;
+      group.add(row);
+      if (row.bottom > bottom) bottom = row.bottom;
       next += 1;
     }
     group.sort((a, b) => a.left.compareTo(b.left));
     lines.add((
-      top: group.first.top,
+      top: top,
       bottom: bottom,
       right: group.last.right,
       text: group.map((row) => row.text).join(' '),
