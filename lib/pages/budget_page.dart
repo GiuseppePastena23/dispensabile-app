@@ -480,13 +480,24 @@ class _BudgetPageState extends State<BudgetPage> {
     try {
       final input = InputImage.fromFilePath(file.path);
       final recognizer = TextRecognizer();
-      String text;
+      RecognizedText recognized;
       try {
-        text = (await recognizer.processImage(input)).text;
+        recognized = await recognizer.processImage(input);
       } finally {
         await recognizer.close();
       }
       if (!mounted) return;
+      final merged = mergeReceiptRows([
+        for (final block in recognized.blocks)
+          for (final line in block.lines)
+            (
+              top: line.boundingBox.top,
+              bottom: line.boundingBox.bottom,
+              left: line.boundingBox.left,
+              text: line.text,
+            ),
+      ]);
+      final text = merged.isEmpty ? recognized.text : merged;
       setState(() => reading = false);
       final parsed = parseReceipt(text);
       if (parsed.total == null) _snack('Non ho trovato il totale. Scrivilo tu.');

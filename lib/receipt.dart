@@ -74,6 +74,20 @@ List<double> _amounts(String line) {
   return out;
 }
 
+// Importo scritto subito dopo TOTALE (o TOT.).
+double? _totalFromLine(String upper) {
+  var at = upper.lastIndexOf('TOTALE');
+  var skip = 6;
+  final short = upper.lastIndexOf('TOT.');
+  if (short > at) {
+    at = short;
+    skip = 4;
+  }
+  if (at < 0) return null;
+  final amounts = _amounts(upper.substring(at + skip));
+  return amounts.isEmpty ? null : amounts.first;
+}
+
 ReceiptText parseReceipt(String raw) {
   final lines = raw
       .split(RegExp(r'\r?\n'))
@@ -81,18 +95,21 @@ ReceiptText parseReceipt(String raw) {
       .where((line) => line.isNotEmpty)
       .toList();
 
+  // Ultima riga con TOTALE e un importo; "COMPLESSIVO" ha la precedenza.
   double? total;
-
-  // Ultima riga con TOTALE: di solito è il totale pagato.
+  double? last;
   for (final line in lines.reversed) {
     final upper = line.toUpperCase();
-    if (!upper.contains('TOTALE') && !upper.contains('TOT.')) continue;
     if (_ignore.hasMatch(upper)) continue;
-    final amounts = _amounts(upper);
-    if (amounts.isEmpty) continue;
-    total = amounts.last;
-    break;
+    final value = _totalFromLine(upper);
+    if (value == null) continue;
+    last ??= value;
+    if (upper.contains('COMPLESSIVO')) {
+      total = value;
+      break;
+    }
   }
+  total ??= last;
 
   // Nessun TOTALE: prendo l'importo più alto in fondo allo scontrino.
   if (total == null) {
@@ -122,4 +139,29 @@ ReceiptText parseReceipt(String raw) {
   }
 
   return ReceiptText(total: total, store: store);
+}
+
+/// Un pezzo di testo letto dallo scontrino, con la sua posizione nella foto.
+typedef TextRow = ({double top, double bottom, double left, String text});
+
+/// Unisce i pezzi sulla stessa riga: i nomi sono a sinistra, gli importi a
+/// destra, e ML Kit li legge come due colonne.
+String mergeReceiptRows(List<TextRow> rows) {
+  final sorted = [...rows]..sort((a, b) => a.top.compareTo(b.top));
+  final lines = <String>[];
+  var index = 0;
+  while (index < sorted.length) {
+    final group = [sorted[index]];
+    var bottom = sorted[index].bottom;
+    var next = index + 1;
+    while (next < sorted.length && sorted[next].top < bottom) {
+      group.add(sorted[next]);
+      if (sorted[next].bottom > bottom) bottom = sorted[next].bottom;
+      next += 1;
+    }
+    group.sort((a, b) => a.left.compareTo(b.left));
+    lines.add(group.map((row) => row.text).join(' '));
+    index = next;
+  }
+  return lines.join('\n');
 }

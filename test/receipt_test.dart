@@ -31,4 +31,29 @@ void main() {
   test('senza TOTALE prendo il numero più alto', () {
     expect(parseReceipt('PANE 2,50\nLATTE 1,20').total, 2.50);
   });
+
+  test('riga unita con il contante', () {
+    expect(parseReceipt('TOTALE COMPLESSIVO 27,47 30,00').total, 27.47);
+  });
+
+  test('TOTALE COMPLESSIVO vince sugli altri totali', () {
+    expect(parseReceipt('TOTALE COMPLESSIVO 27,47\nTOTALE 30,00').total, 27.47);
+  });
+
+  test('contante letto come totale non batte il COMPLESSIVO', () {
+    expect(parseReceipt('TOTALE COMPLESSIVO 27,47\nRESTO 2,53\nTOTALE 30,00').total, 27.47);
+  });
+
+  test('nomi a sinistra e importi a destra sulla stessa riga', () {
+    final text = mergeReceiptRows([
+      (top: 0, bottom: 10, left: 0, text: 'PANE'),
+      (top: 0, bottom: 10, left: 100, text: '1,80'),
+      (top: 12, bottom: 22, left: 0, text: 'TOTALE COMPLESSIVO'),
+      (top: 12, bottom: 22, left: 100, text: '27,47'),
+      (top: 24, bottom: 34, left: 0, text: 'CONTANTE'),
+      (top: 24, bottom: 34, left: 100, text: '30,00'),
+    ]);
+    expect(text, 'PANE 1,80\nTOTALE COMPLESSIVO 27,47\nCONTANTE 30,00');
+    expect(parseReceipt(text).total, 27.47);
+  });
 }
