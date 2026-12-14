@@ -81,8 +81,10 @@ class _AdminPageState extends State<AdminPage> {
   }
 
   Future<void> _setup() => _run(() async {
-        if (name.text.trim().isEmpty || password.text.length < 8) {
-          throw ApiException('Nome utente e password di almeno 8 caratteri.');
+        if (name.text.trim().isEmpty || password.text.length < 12 ||
+            !RegExp(r'[a-zA-Z]').hasMatch(password.text) ||
+            !RegExp(r'[0-9]').hasMatch(password.text)) {
+          throw ApiException('Password di almeno 12 caratteri, con una lettera e un numero.');
         }
         await api.setupAdmin(name.text.trim(), password.text);
         setupDone = true;
