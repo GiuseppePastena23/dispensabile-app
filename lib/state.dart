@@ -23,7 +23,7 @@ class AppState extends ChangeNotifier {
   bool busy = false;
   bool locked = true;
   bool setupDone = false;
-  bool onboardingActive = false;
+  bool onboardingSaving = false;
   String? username;
   String? role;
   String? error;

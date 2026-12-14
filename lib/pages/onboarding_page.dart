@@ -46,8 +46,6 @@ class _OnboardingPageState extends State<OnboardingPage> {
     if (_filled) return;
     _filled = true;
     final state = AppScope.of(context);
-    // Tieni l'onboarding visibile durante il salvataggio (home case).
-    if (state.needsOnboarding) state.onboardingActive = true;
     final p = state.profile;
     sex = p['sex'] == 'f' ? 'f' : 'm';
     ageCtrl.text = p['age'] == null ? '' : '${p['age']}';
@@ -123,6 +121,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
 
   Future<void> _finish() async {
     final state = AppScope.of(context);
+    state.onboardingSaving = true;
     final kcal = double.tryParse(kcalCtrl.text.trim().replaceAll(',', '.')) ?? 0;
     final protein = double.tryParse(proteinCtrl.text.trim().replaceAll(',', '.')) ?? 0;
     final carbs = double.tryParse(carbsCtrl.text.trim().replaceAll(',', '.')) ?? 0;
@@ -146,7 +145,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
     } catch (e) {
       if (mounted) setState(() => error = 'Errore: $e');
     } finally {
-      state.onboardingActive = false;
+      state.onboardingSaving = false;
       if (mounted) {
         if (Navigator.of(context).canPop()) {
           Navigator.of(context).pop();
