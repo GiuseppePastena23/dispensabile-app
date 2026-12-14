@@ -460,7 +460,9 @@ class AppState extends ChangeNotifier {
       });
 
   Future<bool> setBudget(num amount, num startSpent) => run(() async {
-        budget = await api.saveBudget(month, {'amount': amount, 'startSpent': startSpent});
+        // Se il periodo è iniziato il mese prima, salvo sul mese del periodo.
+        final key = '${budget['month'] ?? month}';
+        budget = await api.saveBudget(key, {'amount': amount, 'startSpent': startSpent});
       });
 
   Future<bool> setBudgetStartDay(int day) => run(() async {
