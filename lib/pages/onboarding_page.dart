@@ -121,7 +121,6 @@ class _OnboardingPageState extends State<OnboardingPage> {
 
   Future<void> _finish() async {
     final state = AppScope.of(context);
-    state.onboardingSaving = true;
     final kcal = double.tryParse(kcalCtrl.text.trim().replaceAll(',', '.')) ?? 0;
     final protein = double.tryParse(proteinCtrl.text.trim().replaceAll(',', '.')) ?? 0;
     final carbs = double.tryParse(carbsCtrl.text.trim().replaceAll(',', '.')) ?? 0;
@@ -136,6 +135,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
       busy = true;
       error = null;
     });
+    state.onboardingSaving = true;
     try {
       await state.setTarget(kcal, protein, carbs, fat);
       await state.saveWaterSettings(water, 250, 500);
