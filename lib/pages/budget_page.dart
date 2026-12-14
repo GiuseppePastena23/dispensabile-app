@@ -9,7 +9,7 @@ import 'package:image_picker/image_picker.dart';
 import '../format.dart';
 import '../main.dart';
 import '../receipt.dart';
-import 'add_food_page.dart';
+import 'purchase_page.dart';
 
 const _categoryNames = {
   'food': 'Alimentari',
@@ -556,7 +556,20 @@ class _BudgetPageState extends State<BudgetPage> {
       final cleaned = dropStoreLines(renameItems(reads, names), store ?? parsed.store);
       final products = fillKnownPrices(cleaned, state.productPrices);
       if (parsed.total == null) _snack('Non ho trovato il totale. Scrivilo tu.');
-      await _expenseDialog(receipt: parsed, storeName: store, products: products);
+      final chosen = await _expenseDialog(receipt: parsed, storeName: store, products: products);
+
+      // Dopo lo scontrino mostro il riepilogo: da lì porti i prodotti in dispensa.
+      if (chosen != null && chosen.isNotEmpty && mounted) {
+        await Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => PurchasePage(
+              store: store ?? parsed.store,
+              total: parsed.total,
+              items: chosen,
+            ),
+          ),
+        );
+      }
     } catch (_) {
       if (mounted) setState(() => reading = false);
       _snack('Non riesco a leggere lo scontrino.');
@@ -611,7 +624,9 @@ class _BudgetPageState extends State<BudgetPage> {
     if (!done) _snack(state.error ?? 'Giorno non salvato.');
   }
 
-  Future<void> _expenseDialog({
+  /// Finestra della spesa. Se salvo, torna l'elenco dei prodotti scelti:
+  /// serve al riepilogo dell'acquisto.
+  Future<List<Map<String, dynamic>>?> _expenseDialog({
     Map<String, dynamic>? expense,
     ReceiptText? receipt,
     String? storeName,
@@ -796,7 +811,17 @@ class _BudgetPageState extends State<BudgetPage> {
 
     amountController.dispose();
     storeController.dispose();
-    if (result == true && mounted) _snack('Spesa salvata.');
+    if (result != true) return null;
+    if (mounted) _snack('Spesa salvata.');
+
+    return [
+      for (final item in items)
+        if (item['chosen'] == true && '${item['name'] ?? ''}'.trim().isNotEmpty)
+          {
+            'name': '${item['name']}'.trim(),
+            'price': item['price'] is num ? item['price'] : null,
+          },
+    ];
   }
 
   /// Elenco dei prodotti da controllare: spunta, prezzo e matita per correggere.
@@ -839,35 +864,15 @@ class _BudgetPageState extends State<BudgetPage> {
             onChanged: (value) => setDialogState(() => item['chosen'] = value == true),
             title: Text('${item['name']}'),
             subtitle: item['price'] is num ? Text(euroText(item['price'] as num), style: small) : null,
-            secondary: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                IconButton(
-                  tooltip: 'Aggiungi in dispensa',
-                  visualDensity: VisualDensity.compact,
-                  onPressed: () => _addToPantry('${item['name']}'),
-                  icon: const Icon(Icons.add_shopping_cart, size: 18),
-                ),
-                IconButton(
-                  tooltip: 'Correggi',
-                  visualDensity: VisualDensity.compact,
-                  onPressed: () => _editProduct(items, item, setDialogState),
-                  icon: const Icon(Icons.edit_outlined, size: 18),
-                ),
-              ],
+            secondary: IconButton(
+              tooltip: 'Correggi',
+              visualDensity: VisualDensity.compact,
+              onPressed: () => _editProduct(items, item, setDialogState),
+              icon: const Icon(Icons.edit_outlined, size: 18),
             ),
           ),
         if (sum > 0) Text('Somma dei prezzi scelti: ${euroText(sum)}', style: small),
       ],
-    );
-  }
-
-  /// Porta il prodotto nella dispensa, con il nome già scritto e la ricerca
-  /// su Open Food Facts avviata.
-  void _addToPantry(String name) {
-    if (name.trim().isEmpty) return;
-    Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => AddFoodPage(initialName: name.trim())),
     );
   }
 

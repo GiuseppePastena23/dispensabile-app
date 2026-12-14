@@ -435,7 +435,7 @@ class _AddFoodPageState extends State<AddFoodPage> {
 
     if (!mounted) return;
     if (ok) {
-      Navigator.of(context).pop();
+      Navigator.of(context).pop(true);
     } else {
       setState(() {
         busy = false;
